@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "~/my-ai-agents/workspace"
+    ],
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "ask": [
+      "Bash(lark-cli:*)",
+      "Bash(curl:*)",
+      "Bash(gh:*)",
+      "Bash(rm:*)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(printenv:*)",
+      "Bash(env)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.codex/auth.json)"
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+# 凭证与密钥文件
+auth.json
+credentials.json
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.kubeconfig
+kubeconfig
+.env
+.env.*
+!.env.example
+*.secret
+*.secrets
+secrets/
+
+# 运行态缓存与日志（以防万一挂载了 CLI 目录）
+history.jsonl
+sessions/
+log/
+logs/
+*.log
+tmp/
+
+# 协作交接临时文件
+.handoff/
+
+# 本机配置（每台电脑装的智能体不同，不提交）
+local.json
+
+# 档案原文随使用仓同步，两份索引在本机重建
+/INDEX.md
+/workspace/profile/INDEX.md
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 系统文件
+.DS_Store

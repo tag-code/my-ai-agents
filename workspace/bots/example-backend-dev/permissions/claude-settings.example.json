@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "additionalDirectories": [
+      "~/my-ai-agents/workspace"
+    ],
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(npm test:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run lint:*)",
+      "Bash(pnpm test:*)",
+      "Bash(mvn test:*)",
+      "Bash(./gradlew test:*)",
+      "Bash(go test:*)",
+      "Bash(pytest:*)"
+    ],
+    "ask": [
+      "Bash(npm install:*)",
+      "Bash(pnpm add:*)",
+      "Bash(pip install:*)",
+      "Bash(go get:*)",
+      "Bash(rm:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(rm -rf:*)",
+      "Bash(printenv:*)",
+      "Bash(env)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.ssh/**)",
+      "Read(~/.kube/**)",
+      "Read(~/.codex/auth.json)"
+    ]
+  }
+}

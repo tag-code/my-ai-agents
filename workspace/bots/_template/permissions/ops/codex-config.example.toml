@@ -1,0 +1,16 @@
+# 运维专家 Codex 配置示例（不含任何 token / MCP 凭证，切勿把带凭证的配置提交进仓库）
+# 用法：合并进 ~/.codex/config.toml，或作为 profile 使用：
+#   [profiles.ops] 下放同样的键，启动时 codex --profile ops
+# 字段以本机 Codex 版本文档为准：codex --help / 官方 config 文档。
+
+# untrusted：只有受信任的只读命令自动执行，其余都要人工批准（适合运维）
+approval_policy = "untrusted"
+
+# workspace-write：只能写当前工作区及 writable_roots
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+# 默认禁止联网；需要访问集群/API 时按会话临时放开
+network_access = false
+# 允许专家直接编辑记忆文件（填绝对路径）
+writable_roots = ["/Users/<you>/my-ai-agents/workspace/bots/{{ROLE}}"]

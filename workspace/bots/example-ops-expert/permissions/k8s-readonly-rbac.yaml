@@ -1,0 +1,83 @@
+# 运维 AI 专用只读 RBAC：即使提示词失效，也无法修改集群或读取 Secret。
+# 注意：
+#   - 刻意不包含 secrets、pods/exec、pods/attach、pods/portforward。
+#   - configmaps 若存有敏感配置，请删除对应项。
+#   - get pods -o yaml 会显示明文写在 env 中的值，敏感值应改用 secretKeyRef。
+#
+# 应用：kubectl apply -f k8s-readonly-rbac.yaml
+# 生成专用 kubeconfig（K8s >= 1.24，令牌有效期示例 7 天）：
+#   TOKEN=$(kubectl -n ai-ops create token ai-ops-readonly --duration=168h)
+#   kubectl config set-credentials ai-ops-readonly --token="$TOKEN" --kubeconfig ~/.kube/ai-ops-readonly
+#   kubectl config set-cluster <cluster> --server=<api-server> --certificate-authority=<ca.crt> --embed-certs --kubeconfig ~/.kube/ai-ops-readonly
+#   kubectl config set-context ai-ops --cluster=<cluster> --user=ai-ops-readonly --kubeconfig ~/.kube/ai-ops-readonly
+#   kubectl config use-context ai-ops --kubeconfig ~/.kube/ai-ops-readonly
+# 让专家会话使用：export KUBECONFIG=~/.kube/ai-ops-readonly
+# 验证：kubectl auth can-i get secrets -A   # 应输出 no
+#       kubectl auth can-i delete pods -A   # 应输出 no
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-ops
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-ops-readonly
+  namespace: ai-ops
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ai-ops-readonly
+rules:
+  - apiGroups: [""]
+    resources:
+      - pods
+      - pods/log
+      - services
+      - endpoints
+      - configmaps
+      - events
+      - nodes
+      - namespaces
+      - persistentvolumes
+      - persistentvolumeclaims
+      - replicationcontrollers
+      - resourcequotas
+      - limitranges
+      - serviceaccounts
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ai-ops-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ai-ops-readonly
+subjects:
+  - kind: ServiceAccount
+    name: ai-ops-readonly
+    namespace: ai-ops

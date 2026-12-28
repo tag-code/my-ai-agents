@@ -1,0 +1,35 @@
+{
+  "_说明": "智能体注册表（供 link_skills.py 与 doctor.py 使用）。新增智能体时在 agents 中加一项：label（显示名称）、skills_dir（技能目录，支持 ~；填 null 或省略表示不支持技能目录链接）、detect（安装检测路径，省略时默认为 skills_dir 的上一级目录）。",
+  "agents": {
+    "claude": {
+      "label": "Claude Code",
+      "skills_dir": "~/.claude/skills",
+      "detect": "~/.claude"
+    },
+    "codex": {
+      "label": "Codex",
+      "skills_dir": "~/.codex/skills",
+      "detect": "~/.codex"
+    },
+    "antigravity": {
+      "label": "Antigravity",
+      "skills_dir": "~/.gemini/config/skills",
+      "detect": "~/.gemini/config"
+    },
+    "opencode": {
+      "label": "OpenCode",
+      "skills_dir": "~/.config/opencode/skills",
+      "detect": "~/.config/opencode"
+    },
+    "dsh": {
+      "label": "DeepSeek Harness",
+      "skills_dir": "~/.dsh/skills",
+      "detect": "~/.dsh"
+    },
+    "gemini": {
+      "label": "Gemini CLI",
+      "skills_dir": null,
+      "detect": "~/.gemini"
+    }
+  }
+}

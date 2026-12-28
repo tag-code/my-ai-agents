@@ -1,0 +1,20 @@
+#!/bin/sh
+# 提交前密钥扫描：只负责找到 Python 并转发给跨平台脚本 scripts/scan_secrets.py。
+# Git for Windows 会用自带的 sh 执行本文件，因此 Windows 同样适用。
+# 确认无风险时可用 git commit --no-verify 跳过（不推荐）。
+root="$(git rev-parse --show-toplevel)"
+script="$root/scripts/scan_secrets.py"
+
+for py in python3 python; do
+  # 版本检查同时排除 Windows 应用商店的 python 占位程序
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+    exec "$py" "$script" --staged
+  fi
+done
+if command -v py >/dev/null 2>&1 && py -3 -c "import sys; sys.exit(sys.version_info < (3, 8))" >/dev/null 2>&1; then
+  exec py -3 "$script" --staged
+fi
+
+echo "pre-commit：未找到 Python 3.8+，无法执行密钥扫描，提交已阻止。" >&2
+echo "请安装 Python 3.8+（https://www.python.org/downloads/），或确认无风险后使用 git commit --no-verify。" >&2
+exit 1
