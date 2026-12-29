@@ -30,9 +30,10 @@ tmp/
 # 本机配置（每台电脑装的智能体不同，不提交）
 local.json
 
-# 档案原文随使用仓同步，两份索引在本机重建
+# 档案原文随使用仓同步，本地索引按本机档案重建
 /INDEX.md
 /workspace/profile/INDEX.md
+/workspace/projects/INDEX.md
 
 # Python 缓存
 __pycache__/

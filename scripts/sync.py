@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """按方向和范围同步 workspace/ 下的档案。上传前备份并还原 scripts/、docs/、templates/ 的已跟踪改动。
 
-python scripts/sync.py --pull|--push|--both [--scope all|bots,skills|profile] [-n]
+python scripts/sync.py --pull|--push|--both [--scope all|bots,skills|profile|projects] [-n]
 """
 from __future__ import annotations
 
@@ -18,9 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _common  # noqa: E402
 import catalog  # noqa: E402
 from _common import (  # noqa: E402
-    AGENTS_PATH, BOTS_PATH, PROFILE_ROOT, REPO_DIR, SKILLS_PATH, WORKSPACE, git, setup_console,
+    AGENTS_PATH, BOTS_PATH, PROFILE_ROOT, PROJECTS_ROOT, REPO_DIR, SKILLS_PATH, WORKSPACE, git, setup_console,
 )
 from _profile import PROFILE_PATHS, TOPIC_PATHS, is_topic_path  # noqa: E402
+from _projects import PROJECTS_ANCHOR, is_project_path, is_project_slug, project_slug_of  # noqa: E402
 import link_skills  # noqa: E402
 from _sync_scope import (  # noqa: E402
     ARCHIVE_DIRS, PROTECTED_DIRS, Comparison, SyncError,
@@ -31,16 +32,22 @@ import lint_bot  # noqa: E402
 import scan_secrets  # noqa: E402
 
 SYNC_PATHS = [*ARCHIVE_DIRS, AGENTS_PATH]
-# 个人档案按文件同步，主题由 checked_local_paths 和 checked_remote_paths 补齐。
-ALL_PATHS = [*SYNC_PATHS, *PROFILE_PATHS, "docs", "templates"]
+# 个人档案和项目档案按合规文件同步，由 checked_local_paths 和 checked_remote_paths 补齐。
+ALL_PATHS = [*SYNC_PATHS, *PROFILE_PATHS, PROJECTS_ANCHOR, "docs", "templates"]
 
 
 def parse_scope(value: str) -> List[str]:
     """先选下载范围，上传时再排除受保护目录。"""
-    scopes = {"all": ALL_PATHS, "bots": [BOTS_PATH], "skills": [SKILLS_PATH], "profile": PROFILE_PATHS}
+    scopes = {
+        "all": ALL_PATHS,
+        "bots": [BOTS_PATH],
+        "skills": [SKILLS_PATH],
+        "profile": PROFILE_PATHS,
+        "projects": [PROJECTS_ANCHOR],
+    }
     parts = [token.strip() for token in value.split(",")]
     if any(part not in scopes for part in parts) or len(parts) != len(set(parts)):
-        raise argparse.ArgumentTypeError("范围只能是 bots、skills、all、profile 或其逗号组合，不可重复。")
+        raise argparse.ArgumentTypeError("范围只能是 all、bots、skills、profile、projects 或其逗号组合，不可重复。")
     return list(dict.fromkeys(path for part in parts for path in scopes[part]))
 
 
@@ -61,43 +68,89 @@ def check_local_layout(paths: List[str]) -> None:
 
 
 def checked_local_paths(paths: List[str], branch: str = "") -> List[str]:
-    """联网前检查个人档案。只选具体文件，不把整个目录传给 git add 或 restore。"""
-    if not set(PROFILE_PATHS).intersection(paths):
+    """联网前检查个人档案与项目档案。只选具体合规文件，不把整个目录传给 git add 或 restore。"""
+    has_profile = bool(set(PROFILE_PATHS).intersection(paths))
+    has_projects = PROJECTS_ANCHOR in paths
+    if not has_profile and not has_projects:
         return paths
-    for folder in (PROFILE_ROOT, *TOPIC_PATHS):
-        directory = REPO_DIR / folder
-        if _common.is_link(directory) or (directory.exists() and not directory.is_dir()):
-            raise SyncError("个人档案目录不能是链接或其他文件。")
-    # --with-tree 补回已删除的路径，包括仅存在于上次局部同步基准中的主题。
     head = resolve("HEAD")
     partial = resolve(partial_ref(head, branch)) if branch and head else ""
     tree = ["--with-tree=" + (partial or head)] if head else []
-    local = names("ls-files", "-z", "--cached", "--others", "--exclude-standard", *tree, "--", *TOPIC_PATHS)
-    topics = {path for path in local if is_topic_path(path)}
-    for path in (*PROFILE_PATHS, *sorted(topics)):
-        file = REPO_DIR / path
-        if not os.path.lexists(str(file)):
-            continue
-        if _common.is_link(file) or not file.is_file():
-            raise SyncError(f"个人档案必须是普通文件：{path}")
-        if _common.find_secrets(_common.read_text(file).splitlines()):
-            raise SyncError(f"个人档案 {path} 含疑似密钥，已停止同步，原文已隐藏。")
-    return paths + sorted(topics.difference(paths))
+    scan_roots: List[str] = []
+    if has_profile:
+        for folder in (PROFILE_ROOT, *TOPIC_PATHS):
+            directory = REPO_DIR / folder
+            if _common.is_link(directory) or (directory.exists() and not directory.is_dir()):
+                raise SyncError("个人档案目录不能是链接或其他文件。")
+        scan_roots.extend(TOPIC_PATHS)
+    if has_projects:
+        projects_dir = REPO_DIR / PROJECTS_ROOT
+        if _common.is_link(projects_dir) or (projects_dir.exists() and not projects_dir.is_dir()):
+            raise SyncError("项目档案目录不能是链接或其他文件。")
+        if os.path.lexists(str(REPO_DIR / PROJECTS_ANCHOR)):
+            raise SyncError(f"项目档案目录存在保留路径冲突：{PROJECTS_ANCHOR}")
+        if projects_dir.is_dir():
+            for sub in sorted(projects_dir.iterdir()):
+                if is_project_slug(sub.name) and _common.is_link(sub):
+                    raise SyncError("项目档案目录不能是链接。")
+        if projects_dir.exists() or head:
+            scan_roots.append(PROJECTS_ROOT)
+
+    discovered = (
+        names("ls-files", "-z", "--cached", "--others", "--exclude-standard", *tree, "--", *scan_roots)
+        if scan_roots else set()
+    )
+    extra: List[str] = []
+
+    if has_profile:
+        topics = {path for path in discovered if is_topic_path(path)}
+        for path in (*PROFILE_PATHS, *sorted(topics)):
+            file = REPO_DIR / path
+            if not os.path.lexists(str(file)):
+                continue
+            if _common.is_link(file) or not file.is_file():
+                raise SyncError(f"个人档案必须是普通文件：{path}")
+            if _common.find_secrets(_common.read_text(file).splitlines()):
+                raise SyncError(f"个人档案 {path} 含疑似密钥，已停止同步，原文已隐藏。")
+        extra.extend(sorted(topics.difference(paths)))
+
+    if has_projects:
+        proj_files = {path for path in discovered if is_project_path(path)}
+        for path in sorted(proj_files):
+            slug = project_slug_of(path)
+            sub = REPO_DIR / PROJECTS_ROOT / (slug or "")
+            if os.path.lexists(str(sub)) and (_common.is_link(sub) or not sub.is_dir()):
+                raise SyncError("项目档案目录不能是链接或其他文件。")
+            file = REPO_DIR / path
+            if not os.path.lexists(str(file)):
+                continue
+            if _common.is_link(file) or not file.is_file():
+                raise SyncError(f"项目档案必须是普通文件：{path}")
+            if _common.find_secrets(_common.read_text(file).splitlines()):
+                raise SyncError(f"项目档案 {path} 含疑似密钥，已停止同步，原文已隐藏。")
+        extra.extend(sorted(proj_files.difference(paths)))
+
+    return paths + extra
 
 
 def checked_remote_paths(paths: List[str], revision: str) -> List[str]:
-    """检查远端目录、正文以及仅在远端出现的主题在本地有无同名冲突。"""
+    """检查远端目录、正文以及仅在远端出现的条目在本地有无同名冲突。"""
     if not revision:
         return paths
     topics = set()
+    proj_files = set()
     profile = bool(set(PROFILE_PATHS).intersection(paths))
+    projects = PROJECTS_ANCHOR in paths
     selected = [p for p in SYNC_PATHS if p in paths]
     if profile:
         selected.extend([PROFILE_ROOT, *(p + "/" for p in TOPIC_PATHS)])
+    if projects:
+        selected.append(PROJECTS_ROOT)
     # -t 同时列出父目录自身，末尾的 / 只展开一层。
     entries = git("ls-tree", "-tz", revision, "--", WORKSPACE, *selected).stdout
     if not entries and resolve("HEAD:" + WORKSPACE):
         raise SyncError(f"云端缺少 {WORKSPACE}/，已停止同步，请核对远端和分支。")
+    remote_has_projects = False
     for entry in filter(None, entries.split("\0")):
         metadata, path = entry.split("\t", 1)
         if path == WORKSPACE or (path in ARCHIVE_DIRS and path in paths):
@@ -105,6 +158,11 @@ def checked_remote_paths(paths: List[str], revision: str) -> List[str]:
                 raise SyncError(f"云端 {path} 必须是普通目录，不能是链接或其他文件。")
         if path == AGENTS_PATH and path in paths and not metadata.startswith("100"):
             raise SyncError(f"云端 {path} 必须是普通文件。")
+        if projects and path == PROJECTS_ROOT:
+            if not metadata.startswith("040000 tree "):
+                raise SyncError("云端项目档案目录不能是链接或其他文件。")
+            remote_has_projects = True
+            continue
         if not profile:
             continue
         if path in (PROFILE_ROOT, *TOPIC_PATHS) and not metadata.startswith("040000 tree "):
@@ -120,15 +178,56 @@ def checked_remote_paths(paths: List[str], revision: str) -> List[str]:
         text = git("cat-file", "blob", revision + ":" + path).stdout
         if _common.find_secrets(text.splitlines()):
             raise SyncError(f"云端个人档案 {path} 含疑似密钥，已停止同步，原文已隐藏。")
-    return paths + sorted(topics.difference(paths))
+
+    if projects and remote_has_projects:
+        proj_entries = git("ls-tree", "-rtz", revision, "--", PROJECTS_ROOT).stdout
+        non_tree_slugs = set()
+        for entry in filter(None, proj_entries.split("\0")):
+            metadata, path = entry.split("\t", 1)
+            if path == PROJECTS_ANCHOR:
+                raise SyncError(f"云端项目档案存在保留路径冲突：{path}")
+            rel = path[len(PROJECTS_ROOT) + 1:] if path.startswith(PROJECTS_ROOT + "/") else ""
+            if path == PROJECTS_ROOT:
+                if not metadata.startswith("040000 tree "):
+                    raise SyncError("云端项目档案目录不能是链接或其他文件。")
+                continue
+            if "/" not in rel and is_project_slug(rel):
+                if metadata.startswith("120000"):
+                    raise SyncError("云端项目档案目录不能是链接。")
+                if not metadata.startswith("040000 tree "):
+                    non_tree_slugs.add(rel)
+                continue
+            if not is_project_path(path):
+                continue
+            if project_slug_of(path) in non_tree_slugs or not metadata.startswith("100"):
+                raise SyncError(f"云端项目档案必须是普通文件：{path}")
+            if path not in paths and os.path.lexists(str(REPO_DIR / path)):
+                local_parent = (REPO_DIR / path).parent
+                if _common.is_link(local_parent) or not local_parent.is_dir():
+                    raise SyncError("项目档案目录不能是链接或其他文件。")
+                raise SyncError(f"本地已有同名目录或未纳入同步的文件：{path}")
+            slug = project_slug_of(path)
+            local_sub = REPO_DIR / PROJECTS_ROOT / (slug or "")
+            if os.path.lexists(str(local_sub)) and (_common.is_link(local_sub) or not local_sub.is_dir()):
+                raise SyncError("项目档案目录不能是链接或其他文件。")
+            text = git("cat-file", "blob", revision + ":" + path).stdout
+            if _common.find_secrets(text.splitlines()):
+                raise SyncError(f"云端项目档案 {path} 含疑似密钥，已停止同步，原文已隐藏。")
+            proj_files.add(path)
+
+    return paths + sorted(topics.difference(paths)) + sorted(proj_files.difference(paths))
 
 
 def archive_roots(files: Set[str]) -> Set[str]:
-    """每位专家、每个技能独立判断。个人档案只统计原文，忽略生成索引。"""
+    """每位专家、每个技能、每个项目独立判断。个人档案只统计原文，忽略生成索引。"""
     roots = set()
     for path in files:
         if path in PROFILE_PATHS or is_topic_path(path):
             roots.add(PROFILE_ROOT)
+            continue
+        slug = project_slug_of(path)
+        if slug is not None:
+            roots.add(f"{PROJECTS_ROOT}/{slug}")
             continue
         parts = path.split("/", 3)
         if len(parts) == 4 and "/".join(parts[:2]) in ARCHIVE_DIRS and not parts[2].startswith("_"):
@@ -138,12 +237,12 @@ def archive_roots(files: Set[str]) -> Set[str]:
 
 def protect_archives(view: Comparison, mode: str) -> None:
     """批量同步不得整份删除档案。保留单独指定某一类时的删除行为。"""
-    selected = set(view.paths).intersection((*ARCHIVE_DIRS, PROFILE_PATHS[0]))
+    selected = set(view.paths).intersection((*ARCHIVE_DIRS, PROFILE_PATHS[0], PROJECTS_ANCHOR))
     if len(selected) < 2 or not archive_roots(view.download | view.upload):
         return
 
     def files(tree: str) -> Set[str]:
-        return names("ls-tree", "-rz", "--name-only", tree, "--", *ARCHIVE_DIRS, PROFILE_ROOT)
+        return names("ls-tree", "-rz", "--name-only", tree, "--", *ARCHIVE_DIRS, PROFILE_ROOT, PROJECTS_ROOT)
 
     local, remote = files(view.local), files(view.remote)
     for target, before, source, changeset in (
@@ -494,8 +593,9 @@ def main() -> int:
                             ("both", "合并两端改动并同步一次")):
         modes.add_argument("--" + mode, dest="mode", action="store_const", const=mode, help=help_text)
     ap.add_argument("--scope", metavar="范围", type=parse_scope,
-                    help="all（默认，含专家、技能、个人档案和 agents.json，下载还含文档和模板）。"
-                         "可单选 bots（专家）、skills（技能）、profile（个人档案），或用逗号组合，例如 bots,skills。")
+                    help="all（默认，含专家、技能、个人档案、项目档案和 agents.json，下载还含文档和模板）。"
+                         "可单选 bots（专家）、skills（技能）、profile（个人档案）、projects（项目档案），"
+                         "或用逗号组合，例如 bots,skills。")
     ap.add_argument("--no-links", action="store_true", help="只处理仓库，跳过本机技能链接")
     ap.add_argument("-m", "--message", default="docs: update agent memory", help="提交信息")
     ap.add_argument("-n", "--dry-run", action="store_true", help="仅按本地记录预览，不联网、不提交、不推送")

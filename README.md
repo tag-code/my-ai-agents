@@ -2,13 +2,14 @@
 
 ## 项目主线 · 跨设备、跨 Agent 的个人「共享大脑」
 
-**在任何一台设备上积累的经验，换台电脑、换个 Agent 也能接着用。** 你用自己的云端 Git 仓库统一保存三类内容，各个接入的 Agent 共用同一套档案。
+**在任何一台设备上积累的经验，换台电脑、换个 Agent 也能接着用。** 你用自己的云端 Git 仓库统一保存四类内容，各个接入的 Agent 共用同一套档案。
 
 - **专家**（`workspace/bots/`）保留专家的人设、经验和实践案例。
 - **技能**（`workspace/skills/`）保存可以反复使用的工作方法和脚本。
 - **个人档案**（`workspace/profile/`）记录你的行为习惯、协作偏好和长期记忆。
+- **项目档案**（`workspace/projects/`）沉淀你参与过的项目架构、模块边界与内部设计取舍（不存具体业务代码）。
 
-每台接入的设备都能写入档案，按需[上传、下载或双向同步](#公司和家里怎么同步)。默认范围 `all` 包含以上三类内容。换新电脑时，从自己的云端仓库恢复已上传的档案即可。不同 Agent 读取偏好的方式取决于各自的接入配置。
+每台接入的设备都能写入档案，按需[上传、下载或双向同步](#公司和家里怎么同步)。默认范围 `all` 包含以上四类内容。换新电脑时，从自己的云端仓库恢复已上传的档案即可。不同 Agent 读取偏好的方式取决于各自的接入配置。
 
 例如，在公司用 Claude Code 把一次排障经验写入专家记忆并上传。回家用 Codex 下载后，就能查到这次处理记录，继续使用同一套技能和个人偏好。
 
@@ -37,13 +38,15 @@
 |---|---|
 | [档案检索与索引生成](docs/操作手册.md#按关键词找记忆) | 定位专家、记忆、案例和技能，查看如何生成和检查本地索引 |
 | [个人档案模板说明](workspace/example-profile/README.md) | 了解空模板的结构和首次创建个人档案的方法 |
+| [项目档案模板说明](workspace/example-projects/README.md) | 记录参与过的项目架构与内部设计取舍，按需跨项目参考 |
 | [操作手册](docs/操作手册.md) | **上手先看这个**：安装、调用与串联专家（`use-bot`）、配置权限、日常使用、创建和维护专家、同步、密钥扫描、换电脑、命令参考、常见问题 |
+| [从开放仓更新使用仓操作手册](从开放仓更新使用仓操作手册.md) | 从官方开放仓拉取最新脚本、内置技能与文档到个人使用仓，同时保留已有档案 |
 | [方案指南](docs/多智能体-专家团-养成与持久化方案指南.md) | 设计思路：为什么这样分层、各部分的取舍，以及可选的多专家编排（Orca） |
 | [workspace/skills/README.md](workspace/skills/README.md) | 技能格式约定与 4 个内置技能 |
 
 ## 目录结构
 
-每台电脑日常维护的内容集中在 `workspace/`，命令在仓库根目录运行。Git 忽略本机生成的总索引 `INDEX.md` 和个人索引 `workspace/profile/INDEX.md`。同步时用 `--pull`、`--push` 或 `--both` 指定方向。省略 `--scope` 等同于 `--scope all`，默认包含个人档案。
+每台电脑日常维护的内容集中在 `workspace/`，命令在仓库根目录运行。Git 忽略本机生成的总索引 `INDEX.md`、个人索引 `workspace/profile/INDEX.md` 和项目索引 `workspace/projects/INDEX.md`。同步时用 `--pull`、`--push` 或 `--both` 指定方向。省略 `--scope` 等同于 `--scope all`，默认包含个人档案和项目档案。
 
 ```text
 my-ai-agents/
@@ -56,6 +59,10 @@ my-ai-agents/
 │   │   ├── preferences/         # 工作协作、交付格式等场景偏好
 │   │   ├── memory/              # 背景与经验、长期目标、约定与术语等个人记忆
 │   │   └── MEMORY.md            # 个人记忆与拆分说明
+│   ├── example-projects/        # 项目架构档案空模板和说明
+│   ├── projects/                # 使用仓创建或下载的参与项目架构与内部设计档案
+│   │   ├── INDEX.md             # 自动生成的项目档案索引
+│   │   └── <slug>/              # 每个项目一个目录（PROJECT.md 主卡 + 可选平级 <topic>.md 专题）
 │   ├── bots/
 │   │   ├── _template/           # 新专家模板（new_bot.py 使用）
 │   │   ├── example-ops-expert/  # 内置运维专家示例
@@ -74,8 +81,9 @@ my-ai-agents/
 ├── AGENTS.md                    # 本仓库 AI 引导（首次未软链技能前，直接用 AI 打开本仓库也能操作）
 ├── templates/                   # 交接报告等模板
 ├── scripts/
-│   ├── catalog.py               # 列清单、检索记录、初始化个人档案、检查和重建索引
+│   ├── catalog.py               # 列清单、检索记录、初始化个人/项目档案、检查和重建索引
 │   ├── _profile.py              # 个人档案的主题目录与文件命名规则
+│   ├── _projects.py             # 项目档案的目录与文件命名规则
 │   ├── bootstrap.py             # 新机器一键初始化
 │   ├── link_skills.py           # 技能链接：自选智能体、自定义目录、保存 / 撤销
 │   ├── doctor.py                # 环境体检
@@ -150,6 +158,8 @@ Windows 分支在 macOS 上做过自动单测与模拟验证（跨平台可先�
 
 保存个人档案不会自动上传。下次按默认范围上传或双向同步时，有仓库读取权限的人可能看到这些记录。请核对使用仓的可见性，不要存入私密信息或密钥。具体用法见[操作手册 5.6](docs/操作手册.md#56-个人偏好和长期记忆)。
 
+需要跨项目沉淀自己参与过的系统架构与关键设计取舍时，运行 `python scripts/catalog.py --init-project <slug>` 创建 `workspace/projects/<slug>/PROJECT.md`（复杂专题可在同目录下新增平级 `<topic>.md`），日常不默认加载，需要参考过往项目设计时用 `python scripts/catalog.py --search "关键词" --projects` 按需定位。详见[项目档案模板说明](workspace/example-projects/README.md)与[操作手册 5.7](docs/操作手册.md#57-项目架构档案)。
+
 ## 公司和家里怎么同步
 
 两台电脑使用同一个 Git 远端和分支。可以直接对 AI 说，也可以在仓库根目录先执行下表中的预览命令，核对后去掉 `-n` 执行。
@@ -161,10 +171,11 @@ Windows 分支在 macOS 上做过自动单测与模拟验证（跨平台可先�
 | 两台电脑都改过 | 让云端和本地保持一致 | `python scripts/sync.py --both --scope all -n` |
 | 只更新专家和技能 | 只把专家和技能拉到本地 | `python scripts/sync.py --pull --scope bots,skills -n` |
 | 只更新个人档案 | 只把我的个人档案拉到本地 | `python scripts/sync.py --pull --scope profile -n` |
+| 只更新项目档案 | 只把项目架构档案拉到本地 | `python scripts/sync.py --pull --scope projects -n` |
 
 **同步成功后无需手动重建索引。** `sync.py` 会自动更新本地索引，缺失时会补建。`-n` 预览不会写入索引。若提示“索引未更新”，按提示排查后运行 `python scripts/catalog.py --write`。
 
-**默认范围 `all` 包含个人档案**。上传包括专家、技能、`workspace/agents.json` 和[符合规则的个人档案文件](docs/操作手册.md#81-直接告诉-ai-哪一端要更新)。下载时还接收 `docs/` 和 `templates/`。双向同步只执行一次。
+**默认范围 `all` 包含个人档案和项目档案**。上传包括专家、技能、`workspace/agents.json` 以及[符合规则的个人档案和项目档案文件](docs/操作手册.md#81-直接告诉-ai-哪一端要更新)。下载时还接收 `docs/` 和 `templates/`。双向同步只执行一次。
 
 AI 按意思判断方向和范围。说“从云端更新专家”时，AI 会先问要不要带上技能及其他档案。明确说“只从云端更新专家”即可只下载 `workspace/bots/`。
 

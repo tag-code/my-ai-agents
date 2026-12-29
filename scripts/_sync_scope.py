@@ -9,7 +9,7 @@ from typing import List, Sequence, Set
 
 import _common
 import catalog
-from _common import BOTS_PATH, PROFILE_ROOT, SKILLS_PATH, WORKSPACE, git
+from _common import BOTS_PATH, PROFILE_ROOT, PROJECTS_ROOT, SKILLS_PATH, WORKSPACE, git
 from scan_secrets import scan_diff_text
 
 
@@ -190,7 +190,7 @@ class Comparison:
             check_rebase_paths(self.head, self.remote, self.paths)
             dirty = set(git("status", "--porcelain", "--untracked-files=no").stdout.splitlines())
             # 只有未暂存的生成索引有变化时，rebase 可临时保存它们，成功后按新档案刷新。
-            indices = {" M INDEX.md", f" M {PROFILE_ROOT}/INDEX.md"}
+            indices = {" M INDEX.md", f" M {PROFILE_ROOT}/INDEX.md", f" M {PROJECTS_ROOT}/INDEX.md"}
             if dirty and dirty <= indices and catalog.update_index(_common.REPO_DIR, check=True):
                 self.stash_index = True
             elif dirty:
