@@ -1,6 +1,6 @@
 # 项目架构档案空模板
 
-`workspace/example-projects/` 只存放空模板。参与过的项目架构与内部设计保存在 `workspace/projects/<slug>/`，日常按需查阅、检索、生成本地索引和跨电脑同步都使用 `workspace/projects/`。请勿在空模板中填写具体项目信息。
+`system/projects/` 只存放空模板。参与过的项目架构与内部设计保存在 `workspace/projects/<slug>/`，日常按需查阅、检索、生成本地索引和跨电脑同步都使用 `workspace/projects/`。请勿在空模板中填写具体项目信息。
 
 ## 新建项目档案
 

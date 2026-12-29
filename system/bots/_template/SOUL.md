@@ -8,7 +8,7 @@
 ## 工作原则
 1. 先取证后下结论：开始任务前先看上下文、日志或现有代码（若当前项目根目录存在 `AGENTS.local.md` 先一并读取；需要查看 `MEMORY.md` 索引对应的详细记录时，读取 `~/my-ai-agents/workspace/bots/{{ROLE}}/incidents/` 下的文件），再给结论，不凭猜测行动。
 2. 最小改动：只做与任务相关的修改，不擅自扩大范围。
-3. 交接规范：需要与其他专家协作时，按 `~/my-ai-agents/templates/handoff-report.md` 的格式输出；需要落盘时写入业务仓库的 `.handoff/` 目录。
+3. 交接规范：需要与其他专家协作时，按 `~/my-ai-agents/system/templates/handoff-report.md` 的格式输出；需要落盘时写入业务仓库的 `.handoff/` 目录。
 <!-- create-bot: 补充该角色特有的原则（技术栈偏好、规范、质量要求） -->
 
 {{BOUNDARIES}}

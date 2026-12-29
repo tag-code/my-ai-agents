@@ -16,9 +16,9 @@ from typing import Any, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
-    ConfigError, IS_WINDOWS, REPO_DIR, SKILLS_DIR, agent_installed, expand_path, get_backups, git,
-    home_link_path, is_link, link_status, list_skills, load_agents, load_local, points_into, python_cmd,
-    same_path, setup_console, skill_agents, stale_links,
+    AGENTS_PATH, ConfigError, IS_WINDOWS, REPO_DIR, SKILLS_DIR, SYSTEM_AGENTS_PATH, agent_installed, expand_path,
+    get_backups, git, home_link_path, is_link, link_status, list_skills, load_agents, load_local,
+    points_into_any, python_cmd, same_path, setup_console, skill_agents, skill_roots, stale_links,
 )
 
 
@@ -87,8 +87,9 @@ def main() -> int:
         d.err(f"{link} 不存在，SOUL.md 和技能中的 ~/my-ai-agents 路径会失效", f"{py} scripts/bootstrap.py")
 
     print("\n[配置文件]")
+    roots = skill_roots(SKILLS_DIR)
     try:
-        skills = list_skills()
+        skills = list_skills(SKILLS_DIR)
     except ConfigError as exc:
         d.err(str(exc))
         return 1
@@ -97,9 +98,12 @@ def main() -> int:
     try:
         registry = load_agents()
         linkable = skill_agents(registry)
-        d.ok(f"workspace/agents.json 正常，共 {len(registry)} 个智能体（可链接技能：{', '.join(linkable) or '无'}）")
+        reg_label = (f"{SYSTEM_AGENTS_PATH} + {AGENTS_PATH}"
+                     if (REPO_DIR / SYSTEM_AGENTS_PATH).exists() and (REPO_DIR / AGENTS_PATH).exists()
+                     else (SYSTEM_AGENTS_PATH if (REPO_DIR / SYSTEM_AGENTS_PATH).exists() else AGENTS_PATH))
+        d.ok(f"{reg_label} 正常，共 {len(registry)} 个智能体（可链接技能：{', '.join(linkable) or '无'}）")
     except ConfigError as exc:
-        d.err(str(exc), "按 workspace/agents.json 顶部说明修正格式")
+        d.err(str(exc), f"按 {SYSTEM_AGENTS_PATH} 顶部说明修正格式")
     saved: Dict = {}
     local: Dict = {}
     try:
@@ -121,7 +125,7 @@ def main() -> int:
     print("\n[技能链接]")
     names = [s.name for s in skills]
     if not skills:
-        d.info("workspace/skills/ 下没有可链接的技能")
+        d.info("system/skills/ 与 workspace/skills/ 下没有可链接的技能")
     saved_agents = set(saved.get("agents", []))
     targets: List = []
     for n, info in linkable.items():
@@ -135,7 +139,7 @@ def main() -> int:
         broken = [k for k, v in statuses.items() if v == "broken"]
         occupied = [k for k, v in statuses.items() if v == "occupied"]
         missing = [k for k, v in statuses.items() if v == "missing"]
-        stale = stale_links(t, names)
+        stale = stale_links(t, names, roots)
         head = f"{label}（{t}）"
         if not installed and not chosen and not linked:
             d.info(f"{head}：未安装，跳过")
@@ -168,7 +172,7 @@ def main() -> int:
             fix = f'{py} scripts/link_skills.py --unlink --dir "{original.parent}"'
             if not os.path.lexists(str(backup)):
                 d.warn(f"备份已丢失：{backup}（原位置 {original}）", "确认无需还原后，从 local.json 的 link_backups 中删除这一条")
-            elif is_link(original) and points_into(original, SKILLS_DIR):
+            elif is_link(original) and points_into_any(original, roots):
                 d.ok(f"{original} 已链接到本仓库，原内容备份在 {backup}（撤销链接时自动还原）")
             elif not os.path.lexists(str(original)):
                 d.warn(f"{original} 的链接已撤销，但备份还没还原：{backup}", fix)

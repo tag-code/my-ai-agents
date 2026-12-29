@@ -2,14 +2,15 @@
 
 ## 项目主线 · 跨设备、跨 Agent 的个人「共享大脑」
 
-**在任何一台设备上积累的经验，换台电脑、换个 Agent 也能接着用。** 你用自己的云端 Git 仓库统一保存四类内容，各个接入的 Agent 共用同一套档案。
+**在任何一台设备上积累的经验，换台电脑、换个 Agent 也能接着用。** 你用自己的云端 Git 仓库统一保存五类内容，各个接入的 Agent 共用同一套档案。
 
 - **专家**（`workspace/bots/`）保留专家的人设、经验和实践案例。
 - **技能**（`workspace/skills/`）保存可以反复使用的工作方法和脚本。
 - **个人档案**（`workspace/profile/`）记录你的行为习惯、协作偏好和长期记忆。
 - **项目档案**（`workspace/projects/`）沉淀你参与过的项目架构、模块边界与内部设计取舍（不存具体业务代码）。
+- **轻量待办**（`workspace/todos/`）记录跨设备、跨项目接力推进的当前焦点待办与月度完成归档。
 
-每台接入的设备都能写入档案，按需[上传、下载或双向同步](#公司和家里怎么同步)。默认范围 `all` 包含以上四类内容。换新电脑时，从自己的云端仓库恢复已上传的档案即可。不同 Agent 读取偏好的方式取决于各自的接入配置。
+每台接入的设备都能写入档案，按需[上传、下载或双向同步](#公司和家里怎么同步)。默认范围 `all` 包含以上五类内容。换新电脑时，从自己的云端仓库恢复已上传的档案即可。不同 Agent 读取偏好的方式取决于各自的接入配置。
 
 例如，在公司用 Claude Code 把一次排障经验写入专家记忆并上传。回家用 Codex 下载后，就能查到这次处理记录，继续使用同一套技能和个人偏好。
 
@@ -37,62 +38,62 @@
 | 文档 | 内容 |
 |---|---|
 | [档案检索与索引生成](docs/操作手册.md#按关键词找记忆) | 定位专家、记忆、案例和技能，查看如何生成和检查本地索引 |
-| [个人档案模板说明](workspace/example-profile/README.md) | 了解空模板的结构和首次创建个人档案的方法 |
-| [项目档案模板说明](workspace/example-projects/README.md) | 记录参与过的项目架构与内部设计取舍，按需跨项目参考 |
+| [个人档案模板说明](system/profile/README.md) | 了解空模板的结构和首次创建个人档案的方法 |
+| [项目档案模板说明](system/projects/README.md) | 记录参与过的项目架构与内部设计取舍，按需跨项目参考 |
+| [轻量待办模板说明](system/todos/README.md) | 冷热分离的跨设备焦点待办（`TODOS.md`）与月度完成归档 |
 | [操作手册](docs/操作手册.md) | **上手先看这个**：安装、调用与串联专家（`use-bot`）、配置权限、日常使用、创建和维护专家、同步、密钥扫描、换电脑、命令参考、常见问题 |
 | [从开放仓更新使用仓操作手册](从开放仓更新使用仓操作手册.md) | 从官方开放仓拉取最新脚本、内置技能与文档到个人使用仓，同时保留已有档案 |
 | [方案指南](docs/多智能体-专家团-养成与持久化方案指南.md) | 设计思路：为什么这样分层、各部分的取舍，以及可选的多专家编排（Orca） |
-| [workspace/skills/README.md](workspace/skills/README.md) | 技能格式约定与 4 个内置技能 |
+| [system/skills/README.md](system/skills/README.md) | 技能格式约定、双层链接机制与 4 个内置技能 |
 
 ## 目录结构
 
-每台电脑日常维护的内容集中在 `workspace/`，命令在仓库根目录运行。Git 忽略本机生成的总索引 `INDEX.md`、个人索引 `workspace/profile/INDEX.md` 和项目索引 `workspace/projects/INDEX.md`。同步时用 `--pull`、`--push` 或 `--both` 指定方向。省略 `--scope` 等同于 `--scope all`，默认包含个人档案和项目档案。
+仓库将**系统级基座（`system/`，随开放仓只读演进）**与**用户级资产（`workspace/`，跨电脑读写同步）**彻底分离。链接技能时先链 `system/skills/` 内置技能，再链 `workspace/skills/` 用户技能（同名时 `workspace` 覆盖 `system`）。Git 忽略本机生成的总索引 `INDEX.md`、个人索引 `workspace/profile/INDEX.md` 和项目索引 `workspace/projects/INDEX.md`。同步时用 `--pull`、`--push` 或 `--both` 指定方向；省略 `--scope` 等同于 `--scope all`。
 
 ```text
 my-ai-agents/
 ├── INDEX.md                     # 根据本地档案自动生成的检索索引
-├── workspace/                   # 跨电脑维护的档案、技能和智能体注册表
-│   ├── example-profile/         # 个人档案空模板和说明
+├── system/                      # 系统级只读基座与参考模板（升级时不触碰 workspace/）
+│   ├── agents.json              # 官方预置智能体注册表（Claude / Codex / Antigravity / OpenCode / DSH 等）
+│   ├── skills/                  # 内置核心技能（use-bot / create-bot / update-bot / manage-agents）与 _template/
+│   ├── bots/                    # 新专家模板 _template/（new_bot.py 使用）及 example-* 静态参考示例
+│   ├── profile/                 # 个人档案空模板和说明（--init-profile 模板源）
+│   ├── projects/                # 项目架构档案空模板和说明（--init-project 模板源）
+│   ├── todos/                   # 轻量待办事项空模板和说明（--init-todos 模板源）
+│   └── templates/               # 阶段交接报告等通用模板（handoff-report.md）
+├── workspace/                   # 用户级跨电脑共享资产（真正启用并同步的私有数据）
 │   ├── profile/                 # 使用仓创建或下载的真实个人档案
 │   │   ├── INDEX.md             # 自动生成的个人档案索引
 │   │   ├── PREFERENCES.md       # 少量通用偏好
 │   │   ├── preferences/         # 工作协作、交付格式等场景偏好
 │   │   ├── memory/              # 背景与经验、长期目标、约定与术语等个人记忆
 │   │   └── MEMORY.md            # 个人记忆与拆分说明
-│   ├── example-projects/        # 项目架构档案空模板和说明
 │   ├── projects/                # 使用仓创建或下载的参与项目架构与内部设计档案
 │   │   ├── INDEX.md             # 自动生成的项目档案索引
 │   │   └── <slug>/              # 每个项目一个目录（PROJECT.md 主卡 + 可选平级 <topic>.md 专题）
-│   ├── bots/
-│   │   ├── _template/           # 新专家模板（new_bot.py 使用）
-│   │   ├── example-ops-expert/  # 内置运维专家示例
-│   │   │   ├── SOUL.md          # 人设 + 命令权限分级（最高优先级）
-│   │   │   ├── MEMORY.md        # 记忆索引（≤150 行）
-│   │   │   ├── incidents/       # 详细排障记录，按 YYYY-MM-DD-<slug>.md 命名
-│   │   │   └── permissions/     # Claude Code / Codex / OpenCode 权限示例、K8s 只读 RBAC
-│   │   └── example-backend-dev/ # 内置后端开发专家示例（结构同上）
-│   ├── skills/                  # 通用技能，每个技能一个子目录
-│   │   ├── use-bot/             # 技能：列出专家 / 单专家即调即用 / 多专家接力协作
-│   │   ├── create-bot/          # 技能：创建新专家
-│   │   ├── update-bot/          # 技能：改人设 / 记忆瘦身 / 体检
-│   │   └── manage-agents/       # 技能：管理个人档案 / 初始化 / 跨电脑同步 / 收编本地技能 / 环境体检
-│   └── agents.json              # 智能体注册表（技能目录与安装检测），可自行添加
+│   ├── todos/                   # 使用仓创建或下载的轻量待办事项（TODOS.md + archive/YYYY-MM.md）
+│   ├── bots/                    # 用户自建并持续积累记忆的真实专家（SOUL.md / MEMORY.md / incidents/ / permissions/）
+│   ├── skills/                  # 用户自建或 --adopt 收编的技能，每个技能一个子目录
+│   └── agents.json              # （可选）用户新增或覆盖的自定义智能体，自动叠加在 system/agents.json 之上
 ├── local.json                   # 本机技能链接、补链选择和备份记录，不随仓库同步
 ├── AGENTS.md                    # 本仓库 AI 引导（首次未软链技能前，直接用 AI 打开本仓库也能操作）
-├── templates/                   # 交接报告等模板
 ├── scripts/
-│   ├── catalog.py               # 列清单、检索记录、初始化个人/项目档案、检查和重建索引
-│   ├── _profile.py              # 个人档案的主题目录与文件命名规则
-│   ├── _projects.py             # 项目档案的目录与文件命名规则
-│   ├── bootstrap.py             # 新机器一键初始化
-│   ├── link_skills.py           # 技能链接：自选智能体、自定义目录、保存 / 撤销
+│   ├── catalog.py               # 列清单、检索记录、初始化个人/项目/待办档案、检查和重建索引
+│   ├── _profile.py              # 个人档案规则、索引渲染、检索与初始化
+│   ├── _projects.py             # 项目档案规则、索引渲染、检索与初始化
+│   ├── _todos.py                # 轻量待办事项规则、索引渲染、检索与初始化
+│   ├── bootstrap.py             # 新机器一键初始化与本机卸载
+│   ├── link_skills.py           # 技能正向链接：自选智能体、自定义目录、保存 / 撤销 / 清理
+│   ├── _skill_adopt.py          # 本地技能发现与原子收编（link_skills.py --adopt）
 │   ├── doctor.py                # 环境体检
-│   ├── new_bot.py               # 从模板生成新专家骨架
-│   ├── lint_bot.py              # 专家档案体检
-│   ├── sync.py                  # 按范围下载、上传或双向同步
-│   ├── _sync_scope.py           # 比较所选档案并处理局部更新
+│   ├── new_bot.py               # 从 system/bots/_template 生成新专家骨架
+│   ├── lint_bot.py              # 专家与技能规范体检
+│   ├── sync.py                  # 按范围下载、上传或双向同步编排
+│   ├── _sync_guard.py           # 同步预检、防整份删除与受保护目录补丁备份还原
+│   ├── _sync_scope.py           # Git 临时索引树运算与局部更新比对
 │   ├── scan_secrets.py          # 密钥扫描（pre-commit 调用，也可手动扫描目录）
-│   └── _common.py               # 共用模块：密钥正则、git 调用、编码处理
+│   ├── _fs_links.py             # 跨平台软链 / Windows Junction 与冲突备份状态机
+│   └── _common.py               # 共用基础模块：常量、密钥正则、git 调用、双层配置与技能发现
 ├── .githooks/pre-commit         # 极简 sh 转发，调用 scan_secrets.py
 ├── tests/                       # 标准库回归单测（python -m unittest discover -s tests）
 └── docs/                        # 操作手册、方案指南
@@ -150,7 +151,7 @@ Windows 分支在 macOS 上做过自动单测与模拟验证（跨平台可先�
 
 ## 不用专家也能管理个人档案
 
-个人偏好和长期记忆保存在 `workspace/profile/`。[`workspace/example-profile/`](workspace/example-profile/README.md) 只存放空模板，不参与索引、检索或档案同步。
+个人偏好和长期记忆保存在 `workspace/profile/`。[`system/profile/`](system/profile/README.md) 只存放空模板，不参与索引、检索或档案同步。
 
 新使用仓第一次记录时，可直接对 `manage-agents` 说“请长期记住，我希望先看结论再看依据”。它会按需初始化个人档案。也可以手动运行 `python scripts/catalog.py --init-profile` 创建空档案并刷新索引。已有 `workspace/profile/` 时，命令会原样保留整个目录，不补缺失文件。
 
@@ -158,7 +159,9 @@ Windows 分支在 macOS 上做过自动单测与模拟验证（跨平台可先�
 
 保存个人档案不会自动上传。下次按默认范围上传或双向同步时，有仓库读取权限的人可能看到这些记录。请核对使用仓的可见性，不要存入私密信息或密钥。具体用法见[操作手册 5.6](docs/操作手册.md#56-个人偏好和长期记忆)。
 
-需要跨项目沉淀自己参与过的系统架构与关键设计取舍时，运行 `python scripts/catalog.py --init-project <slug>` 创建 `workspace/projects/<slug>/PROJECT.md`（复杂专题可在同目录下新增平级 `<topic>.md`），日常不默认加载，需要参考过往项目设计时用 `python scripts/catalog.py --search "关键词" --projects` 按需定位。详见[项目档案模板说明](workspace/example-projects/README.md)与[操作手册 5.7](docs/操作手册.md#57-项目架构档案)。
+需要跨项目沉淀自己参与过的系统架构与关键设计取舍时，运行 `python scripts/catalog.py --init-project <slug>` 创建 `workspace/projects/<slug>/PROJECT.md`（复杂专题可在同目录下新增平级 `<topic>.md`），日常不默认加载，需要参考过往项目设计时用 `python scripts/catalog.py --search "关键词" --projects` 按需定位。详见[项目档案模板说明](system/projects/README.md)与[操作手册 5.7](docs/操作手册.md#57-项目架构档案)。
+
+需要跨设备、跨 Agent 接力跟踪手头焦点待办时，首次运行 `python scripts/catalog.py --init-todos` 创建 `workspace/todos/TODOS.md`（已完成事项按月移入 `workspace/todos/archive/YYYY-MM.md`），检索历史待办可用 `python scripts/catalog.py --search "关键词" --todos`。详见[轻量待办模板说明](system/todos/README.md)与[操作手册 5.8](docs/操作手册.md#58-轻量待办事项)。
 
 ## 公司和家里怎么同步
 
@@ -172,20 +175,21 @@ Windows 分支在 macOS 上做过自动单测与模拟验证（跨平台可先�
 | 只更新专家和技能 | 只把专家和技能拉到本地 | `python scripts/sync.py --pull --scope bots,skills -n` |
 | 只更新个人档案 | 只把我的个人档案拉到本地 | `python scripts/sync.py --pull --scope profile -n` |
 | 只更新项目档案 | 只把项目架构档案拉到本地 | `python scripts/sync.py --pull --scope projects -n` |
+| 只更新待办事项 | 只把我的待办事项拉到本地 | `python scripts/sync.py --pull --scope todos -n` |
 
 **同步成功后无需手动重建索引。** `sync.py` 会自动更新本地索引，缺失时会补建。`-n` 预览不会写入索引。若提示“索引未更新”，按提示排查后运行 `python scripts/catalog.py --write`。
 
-**默认范围 `all` 包含个人档案和项目档案**。上传包括专家、技能、`workspace/agents.json` 以及[符合规则的个人档案和项目档案文件](docs/操作手册.md#81-直接告诉-ai-哪一端要更新)。下载时还接收 `docs/` 和 `templates/`。双向同步只执行一次。
+**默认范围 `all` 包含个人档案和项目档案**。上传包括专家、技能、可选的自定义 `workspace/agents.json` 以及[符合规则的个人档案和项目档案文件](docs/操作手册.md#81-直接告诉-ai-哪一端要更新)。下载时还接收 `docs/` 和 `system/`。双向同步只执行一次。
 
 AI 按意思判断方向和范围。说“从云端更新专家”时，AI 会先问要不要带上技能及其他档案。明确说“只从云端更新专家”即可只下载 `workspace/bots/`。
 
-**使用仓日常上传请用 `sync.py`**。脚本保护根目录下的 `scripts/`、`docs/` 和 `templates/`。先用 `-n` 查看误改清单。正式上传时会先在本地备份并还原这些目录中已跟踪的改动。待推送的提交包含这些路径时，脚本会拦截上传。详见[使用仓上传时的目录保护](docs/操作手册.md#使用仓上传时的目录保护)。
+**使用仓日常上传请用 `sync.py`**。脚本保护根目录下的 `scripts/`、`docs/` 和 `system/`。先用 `-n` 查看误改清单。正式上传时会先在本地备份并还原这些目录中已跟踪的改动。待推送的提交包含这些路径时，脚本会拦截上传。详见[使用仓上传时的目录保护](docs/操作手册.md#使用仓上传时的目录保护)。
 
 AI 会先加 `-n` 离线预览。下载或双向同步包含技能时，脚本按本机已保存的偏好补链并清理已删除技能的失效链接。尚未入库的本地技能要先[收编](#技能链接)。范围与冲突处理见[操作手册第 8 节](docs/操作手册.md#8-跨电脑同步)。
 
 ## 创建与维护专家
 
-内置专家的 ID 以 `example-` 开头。自建专家使用不同的 ID，记忆和案例就会保存在各自的目录中。
+内置参考示例专家位于 `system/bots/example-*`（仅作静态参考，不混入日常专家清单）。你在 `workspace/bots/` 下自建的专家才是日常真正启用并积累记忆的角色。
 
 | 场景 | 推荐方式 | 手动方式 |
 |---|---|---|
@@ -225,7 +229,7 @@ python scripts/link_skills.py --unlink --agents codex                # 撤销
 - **保留原技能的 Git 历史**。若替换的本地目录含有 `.git`，脚本会在技能目录旁的 `__skills.bak/` 保留原目录并打印位置。这份备份只保存在本机，`--unlink` 不会自动还原它。
 - **记住本机偏好（`--save` / `--saved`）**：不同电脑装的 AI 工具往往不同（如公司用 Codex、家里用 Antigravity）。首次链接加 `--save` 会把选择写入本机 `local.json`（已加入 `.gitignore`，不提交到 Git）；以后仓库新增技能或 `git pull` 更新后，直接跑 `--saved` 即可按本机上次的选择自动补链，无需重敲参数。
 - 只在技能目录里为每个技能单独建链接，不动你原有的技能；遇到同名冲突时可以 `--backup-conflicts`：原内容移到 `__skills.bak/`，`--unlink` 时自动还原。
-- 想把新的智能体变成可选项，就在 `workspace/agents.json` 里加一行（`link_skills.py` 和 `doctor.py` 会同时生效）。
+- 想把新的智能体变成可选项，可在 `workspace/agents.json` 里新增或覆盖（自动叠加在官方预置 `system/agents.json` 之上，`link_skills.py` 和 `doctor.py` 会同时生效）。
 - 详见[操作手册 2.5～2.7](docs/操作手册.md#25-链接技能link_skillspy)。
 
 ## 安装和卸载会改哪些 Git 设置

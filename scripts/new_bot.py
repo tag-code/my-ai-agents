@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 workspace/bots/_template 生成新专家骨架（只生成本地文件，不提交 Git；跨平台）。
+"""从 system/bots/_template 生成新专家骨架到 workspace/bots/<role>（只生成本地文件，不提交 Git；跨平台）。
 
 用法：python scripts/new_bot.py ROLE [--title "中文名"] [--risk TIERS]
   ROLE     专家 ID：小写字母开头，只含小写字母、数字、短横线，2～32 位（如 data-engineer、copywriter）
@@ -20,7 +20,8 @@ from typing import Dict, List, Sequence, Set, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog  # noqa: E402
 from _common import (  # noqa: E402
-    BOTS_DIR, REPO_DIR, ConfigError, check_workspace, die, is_link, python_cmd, read_text, setup_console, write_text,
+    BOTS_DIR, REPO_DIR, SYSTEM_BOTS_DIR, ConfigError, check_system, check_workspace, die, is_link, python_cmd,
+    read_text, setup_console, write_text,
 )
 
 ROLE_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
@@ -36,7 +37,7 @@ PERM_SUBDIRS = {"doc", "dev", "collab", "ops"}
 MANAGED_PERM_FILES = {"claude-settings.example.json", "opencode.example.json", "codex-config.example.toml"}
 SPLIT_RE = re.compile(r"[,，;；\s]+")
 ITEM_RE = re.compile(r"^(\d+)\.\s+(.*)$")
-TEMPLATE = BOTS_DIR / "_template"
+TEMPLATE = SYSTEM_BOTS_DIR / "_template"
 
 
 def _ignore_template_dirs(src: str, names: list) -> set:
@@ -244,7 +245,7 @@ def build_permissions(tiers: Sequence[str], dest_perm: Path) -> None:
     for t in active:
         p = TEMPLATE / "permissions" / t
         if not p.is_dir():
-            die(f"缺少权限模板目录 workspace/bots/_template/permissions/{t}")
+            die(f"缺少权限模板目录 system/bots/_template/permissions/{t}")
         tpl_dirs.append(p)
 
     dest_perm.mkdir(parents=True, exist_ok=True)
@@ -282,13 +283,14 @@ def main() -> int:
     risk_str = ",".join(tiers)
     root = BOTS_DIR.parent.parent
     try:
+        check_system(TEMPLATE.parent.parent)
         check_workspace(root)
     except ConfigError as exc:
         die(str(exc))
     if is_link(BOTS_DIR) or is_link(TEMPLATE):
         die("workspace/bots/ 和专家模板目录不能是链接")
     if not TEMPLATE.is_dir():
-        die("缺少模板目录 workspace/bots/_template")
+        die("缺少模板目录 system/bots/_template")
     dest = BOTS_DIR / role
     if dest.exists():
         die(f"workspace/bots/{role} 已存在，如需修改请使用 update-bot 技能")

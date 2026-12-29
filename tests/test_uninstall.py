@@ -26,9 +26,10 @@ class TestUninstall(unittest.TestCase):
                         GIT_CONFIG_GLOBAL=str(self.home / ".gitconfig"), GIT_CONFIG_NOSYSTEM="1",
                         GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
                         GIT_AUTHOR_EMAIL="test@example.org", GIT_COMMITTER_EMAIL="test@example.org")
-        for folder in ("scripts", ".githooks", "workspace/skills/use-bot"):
+        for folder in ("scripts", ".githooks", "system/skills/use-bot"):
             shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy2(ROOT / "workspace/agents.json", self.repo / "workspace")
+        (self.repo / "workspace").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "system/agents.json", self.repo / "system")
         shutil.copy2(ROOT / ".gitignore", self.repo)
         self.git("init", "-q")
 
@@ -56,7 +57,7 @@ class TestUninstall(unittest.TestCase):
         self.git("remote", "add", "origin", origin)
         self.git("update-ref", "refs/remotes/origin/main", head)
         self.git("branch", "--set-upstream-to=origin/main")
-        source = self.repo / "workspace/skills/use-bot/SKILL.md"
+        source = self.repo / "system/skills/use-bot/SKILL.md"
         source.write_text("staged", encoding="utf-8")
         self.git("add", source.relative_to(self.repo).as_posix())
         source.write_text("working", encoding="utf-8")
@@ -77,7 +78,7 @@ class TestUninstall(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "HEAD"), head)
         self.assertEqual(self.git("remote", "get-url", "origin"), origin)
         self.assertEqual(self.git("rev-parse", "--abbrev-ref", "@{u}"), "origin/main")
-        self.assertEqual(self.git("show", ":workspace/skills/use-bot/SKILL.md"), "staged")
+        self.assertEqual(self.git("show", ":system/skills/use-bot/SKILL.md"), "staged")
         self.assertEqual(source.read_text(encoding="utf-8"), "working")
 
     def test_reinstall_keeps_original_hook_setting(self):

@@ -36,6 +36,7 @@ class TestRefreshTriggers(unittest.TestCase):
         registry.write_text('{"agents":{"test":{"skills_dir":"~/agent/skills"}}}', encoding="utf-8")
         skills = self.root / "workspace/skills"
         bots = self.root / "workspace/bots"
+        tpl = self.root / "system/bots/_template"
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}))
@@ -43,7 +44,7 @@ class TestRefreshTriggers(unittest.TestCase):
                                                LOCAL_FILE=self.root / "local.json"))
         stack.enter_context(mock.patch.object(link_skills, "SKILLS_DIR", skills))
         stack.enter_context(mock.patch.multiple(new_bot, BOTS_DIR=bots, REPO_DIR=home,
-                                               TEMPLATE=bots / "_template"))
+                                               TEMPLATE=tpl))
         stack.enter_context(mock.patch.object(sync, "REPO_DIR", self.root))
         stack.enter_context(mock.patch.object(catalog, "REPO_DIR", home))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
@@ -58,7 +59,7 @@ class TestRefreshTriggers(unittest.TestCase):
                                                            side_effect=refresh_temp_repo))
 
     def test_create_uses_actual_bot_root_and_duplicate_does_not_refresh(self):
-        shutil.copytree(ROOT / "workspace/bots/_template", self.root / "workspace/bots/_template")
+        shutil.copytree(ROOT / "system/bots/_template", self.root / "system/bots/_template")
         with mock.patch.object(sys, "argv", ["new_bot.py", "author"]):
             self.assertEqual(new_bot.main(), 0)
             self.assertTrue((self.root / "workspace/bots/author/SOUL.md").is_file())
@@ -71,10 +72,10 @@ class TestRefreshTriggers(unittest.TestCase):
             self.refresh.assert_not_called()
 
     def test_create_rejects_template_link_before_copying_personal_files(self):
-        template = self.root / "workspace/bots/_template"
-        shutil.copytree(ROOT / "workspace/bots/_template", template)
+        template = self.root / "system/bots/_template"
+        shutil.copytree(ROOT / "system/bots/_template", template)
         private = self.root / "workspace/profile/MEMORY.md"
-        private.parent.mkdir()
+        private.parent.mkdir(parents=True)
         private.write_text("private note\n", encoding="utf-8")
         try:
             (template / "permissions/dev/notes.md").symlink_to(private)
@@ -83,7 +84,7 @@ class TestRefreshTriggers(unittest.TestCase):
         with mock.patch.object(sys, "argv", ["new_bot.py", "author", "--risk", "dev"]):
             with self.assertRaises(SystemExit):
                 new_bot.main()
-        self.assertFalse((template.parent / "author").exists())
+        self.assertFalse((self.root / "workspace/bots/author").exists())
         self.assertEqual(private.read_text(encoding="utf-8"), "private note\n")
 
     def link(self, *args):

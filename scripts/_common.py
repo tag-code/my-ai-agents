@@ -4,21 +4,37 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import time
+from datetime import date
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Sequence, Tuple
 
-REPO_DIR = Path(__file__).resolve().parent.parent
+_DEFAULT_REPO = Path(__file__).resolve().parent.parent
+REPO_DIR = _DEFAULT_REPO
 # Git 和 Markdown 使用仓库相对路径，实际访问文件时再加上对应的仓库根目录。
+SYSTEM = "system"
+SYSTEM_BOTS_PATH = SYSTEM + "/bots"
+SYSTEM_SKILLS_PATH = SYSTEM + "/skills"
+SYSTEM_AGENTS_PATH = SYSTEM + "/agents.json"
+SYSTEM_PROFILE_PATH = SYSTEM + "/profile"
+SYSTEM_PROJECTS_PATH = SYSTEM + "/projects"
+SYSTEM_TODOS_PATH = SYSTEM + "/todos"
+SYSTEM_TEMPLATES_PATH = SYSTEM + "/templates"
+
 WORKSPACE = "workspace"
 BOTS_PATH = WORKSPACE + "/bots"
 SKILLS_PATH = WORKSPACE + "/skills"
 AGENTS_PATH = WORKSPACE + "/agents.json"
 PROFILE_ROOT = WORKSPACE + "/profile"
 PROJECTS_ROOT = WORKSPACE + "/projects"
+TODOS_ROOT = WORKSPACE + "/todos"
+
+SYSTEM_DIR = REPO_DIR / SYSTEM
+SYSTEM_BOTS_DIR = REPO_DIR / SYSTEM_BOTS_PATH
+SYSTEM_SKILLS_DIR = REPO_DIR / SYSTEM_SKILLS_PATH
+SYSTEM_AGENTS_FILE = REPO_DIR / SYSTEM_AGENTS_PATH
+
 BOTS_DIR = REPO_DIR / BOTS_PATH
 SKILLS_DIR = REPO_DIR / SKILLS_PATH
 AGENTS_FILE = REPO_DIR / AGENTS_PATH
@@ -182,6 +198,13 @@ class ConfigError(Exception):
     pass
 
 
+def check_system(root: Path) -> None:
+    """系统目录存在时，仅允许普通目录。"""
+    folder = root / SYSTEM
+    if is_link(folder) or (folder.exists() and not folder.is_dir()):
+        raise ConfigError(f"{SYSTEM}/ 必须是仓库内的普通目录，不能是链接或文件。")
+
+
 def check_workspace(root: Path) -> None:
     """工作区存在时，仅允许普通目录。"""
     folder = root / WORKSPACE
@@ -192,44 +215,40 @@ def check_workspace(root: Path) -> None:
 ALLOWED_AGENT_KEYS = {"label", "skills_dir", "detect"}
 
 
-def _opt_str(name: str, info: Dict[str, Any], key: str) -> Optional[str]:
+def _opt_str(label: str, name: str, info: Dict[str, Any], key: str) -> Optional[str]:
     val = info.get(key)
     if val is None:
         return None
     if not isinstance(val, str) or not val.strip():
-        raise ConfigError(f'{AGENTS_FILE.name}：智能体 "{name}" 的 {key} 必须是非空字符串或 null')
+        raise ConfigError(f'{label}：智能体 "{name}" 的 {key} 必须是非空字符串或 null')
     return val.strip()
 
 
-def load_agents() -> Dict[str, Dict[str, Any]]:
-    """读取 workspace/agents.json。格式错误时抛出 ConfigError。"""
-    check_workspace(AGENTS_FILE.parent.parent)
-    if is_link(AGENTS_FILE) or (AGENTS_FILE.exists() and not AGENTS_FILE.is_file()):
-        raise ConfigError(f"{AGENTS_PATH} 必须是普通文件，不能是链接或目录。")
+def _parse_agents_file(path: Path, rel_label: str, *, allow_empty: bool = False) -> Dict[str, Dict[str, Any]]:
+    if is_link(path) or not path.is_file():
+        raise ConfigError(f"{rel_label} 必须是普通文件，不能是链接或目录。")
     try:
-        data = json.loads(read_text(AGENTS_FILE))
-    except FileNotFoundError:
-        raise ConfigError(f"缺少 {AGENTS_PATH}")
+        data = json.loads(read_text(path))
     except json.JSONDecodeError as exc:
-        raise ConfigError(f"{AGENTS_FILE.name} 不是合法 JSON：第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}")
+        raise ConfigError(f"{rel_label} 不是合法 JSON：第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}")
     agents = data.get("agents") if isinstance(data, dict) else None
-    if not isinstance(agents, dict) or not agents:
-        raise ConfigError(f"{AGENTS_FILE.name} 中缺少非空的 \"agents\" 对象")
+    if not isinstance(agents, dict) or (not agents and not allow_empty):
+        raise ConfigError(f'{rel_label} 中缺少非空的 "agents" 对象')
     result: Dict[str, Dict[str, Any]] = {}
     for name, info in agents.items():
         if not re.match(r"^[a-z][a-z0-9_-]*$", name):
-            raise ConfigError(f"{AGENTS_FILE.name}：智能体名称 \"{name}\" 只能包含小写字母、数字、- 和 _，且以字母开头")
+            raise ConfigError(f'{rel_label}：智能体名称 "{name}" 只能包含小写字母、数字、- 和 _，且以字母开头')
         if not isinstance(info, dict):
-            raise ConfigError(f"{AGENTS_FILE.name}：智能体 \"{name}\" 的配置必须是对象")
+            raise ConfigError(f'{rel_label}：智能体 "{name}" 的配置必须是对象')
         unknown = set(info) - ALLOWED_AGENT_KEYS
         if unknown:
             raise ConfigError(
-                f'{AGENTS_FILE.name}：智能体 "{name}" 含有未知字段：{", ".join(sorted(unknown))}'
+                f'{rel_label}：智能体 "{name}" 含有未知字段：{", ".join(sorted(unknown))}'
                 f'（可用：{", ".join(sorted(ALLOWED_AGENT_KEYS))}）'
             )
-        label = _opt_str(name, info, "label") or name
-        skills_dir = _opt_str(name, info, "skills_dir")
-        detect = _opt_str(name, info, "detect")
+        label = _opt_str(rel_label, name, info, "label") or name
+        skills_dir = _opt_str(rel_label, name, info, "skills_dir")
+        detect = _opt_str(rel_label, name, info, "detect")
         if detect is None and skills_dir is not None:
             detect = str(Path(skills_dir).parent)
 
@@ -238,6 +257,37 @@ def load_agents() -> Dict[str, Dict[str, Any]]:
             "skills_dir": skills_dir,
             "detect": detect,
         }
+    return result
+
+
+def _resolve_agent_files() -> Tuple[Path, Path]:
+    ws_file = AGENTS_FILE
+    default_sys = _DEFAULT_REPO / SYSTEM_AGENTS_PATH
+    if SYSTEM_AGENTS_FILE != default_sys:
+        sys_file = SYSTEM_AGENTS_FILE
+    elif ws_file.parent.name == WORKSPACE:
+        sys_file = ws_file.parent.parent / SYSTEM_AGENTS_PATH
+    else:
+        sys_file = REPO_DIR / SYSTEM_AGENTS_PATH
+    return sys_file, ws_file
+
+
+def load_agents() -> Dict[str, Dict[str, Any]]:
+    """先读取 system/agents.json，再按需叠加 workspace/agents.json（同名项用户级覆盖系统级）。"""
+    sys_file, ws_file = _resolve_agent_files()
+    if sys_file.parent.name == SYSTEM:
+        check_system(sys_file.parent.parent)
+    if ws_file.parent.name == WORKSPACE:
+        check_workspace(ws_file.parent.parent)
+    sys_exists = os.path.lexists(str(sys_file))
+    ws_exists = os.path.lexists(str(ws_file))
+    if not sys_exists and not ws_exists:
+        raise ConfigError(f"缺少 {SYSTEM_AGENTS_PATH}")
+    result: Dict[str, Dict[str, Any]] = {}
+    if sys_exists:
+        result.update(_parse_agents_file(sys_file, SYSTEM_AGENTS_PATH, allow_empty=False))
+    if ws_exists:
+        result.update(_parse_agents_file(ws_file, AGENTS_PATH, allow_empty=bool(result)))
     return result
 
 
@@ -268,17 +318,41 @@ def save_local(data: Dict) -> None:
     write_text(LOCAL_FILE, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
 
-def list_skills() -> List[Path]:
-    """仓库中可链接的技能目录（排除 _ 开头和没有 SKILL.md 的目录）。"""
-    check_workspace(SKILLS_DIR.parent.parent)
-    if is_link(SKILLS_DIR):
-        raise ConfigError("workspace/skills/ 不能是链接。")
-    if not SKILLS_DIR.is_dir():
+def skill_roots(ws_skills: Optional[Path] = None) -> Tuple[Path, ...]:
+    """返回生效的技能根目录元组：存在双层结构时为 (system/skills, workspace/skills)，隔离扁平目录时为单根。"""
+    ws = ws_skills if ws_skills is not None else SKILLS_DIR
+    default_sys = _DEFAULT_REPO / SYSTEM_SKILLS_PATH
+    if SYSTEM_SKILLS_DIR != default_sys:
+        return (SYSTEM_SKILLS_DIR, ws)
+    if ws.parent.name == WORKSPACE:
+        return (ws.parent.parent / SYSTEM_SKILLS_PATH, ws)
+    return (ws,)
+
+
+def _scan_skill_dir(folder: Path) -> List[Path]:
+    if folder.parent.name == SYSTEM:
+        check_system(folder.parent.parent)
+    elif folder.parent.name == WORKSPACE:
+        check_workspace(folder.parent.parent)
+    if is_link(folder):
+        raise ConfigError(f"{folder.parent.name}/{folder.name}/ 不能是链接。")
+    if not folder.is_dir():
         return []
     return sorted(
-        p for p in SKILLS_DIR.iterdir()
-        if p.is_dir() and not p.name.startswith("_") and (p / "SKILL.md").is_file()
+        p for p in folder.iterdir()
+        if p.is_dir() and not p.name.startswith("_") and not is_link(p) and (p / "SKILL.md").is_file()
     )
+
+
+def list_skills(ws_skills: Optional[Path] = None) -> List[Path]:
+    """可链接的技能目录：先列出内置 system/skills/，再列出用户 workspace/skills/（同名时 workspace 覆盖 system）。"""
+    roots = skill_roots(ws_skills)
+    if len(roots) == 2:
+        sys_items = _scan_skill_dir(roots[0])
+        usr_items = _scan_skill_dir(roots[1])
+        usr_names = {p.name for p in usr_items}
+        return [p for p in sys_items if p.name not in usr_names] + usr_items
+    return _scan_skill_dir(roots[0])
 
 
 # =====================================================================
@@ -301,191 +375,45 @@ def is_link(p: Path) -> bool:
     return False
 
 
-def link_target(p: Path) -> Optional[str]:
-    try:
-        target = os.readlink(str(p))
-    except (OSError, ValueError):
-        return None
-    if target.startswith("\\\\?\\"):
-        target = target[4:]
-    if not os.path.isabs(target):
-        target = os.path.join(os.path.dirname(str(p)), target)
-    return os.path.normcase(os.path.abspath(target))
-
-
-def points_into(p: Path, root: Path) -> bool:
-    """链接 p 的目标是否位于 root 之内（目标已删除的断链也能判断）。"""
-    target = link_target(p)
-    if target is None:
-        return False
-    targets = {target, os.path.normcase(os.path.realpath(target))}  # 解析路径中的软链接部分（如 /var -> /private/var）
-    roots = {os.path.normcase(os.path.abspath(str(root))), os.path.normcase(os.path.realpath(str(root)))}
-    return any(t == r or t.startswith(r + os.sep) for t in targets for r in roots)
-
-
-def link_status(src: Path, dst: Path) -> str:
-    """linked / missing / broken / occupied。"""
-    s = str(dst)
-    if not os.path.lexists(s):
-        return "missing"
-    if not os.path.exists(s):
-        return "broken"
-    return "linked" if same_path(dst, src) else "occupied"
-
-
-def link_dir(src: Path, dst: Path) -> str:
-    """创建目录链接。返回：exists-same / exists-other / symlink / junction / failed。"""
-    if os.path.lexists(str(dst)):
-        return "exists-same" if same_path(dst, src) else "exists-other"
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.symlink(str(src), str(dst), target_is_directory=True)
-        return "symlink"
-    except (OSError, NotImplementedError):
-        pass
-    if IS_WINDOWS:
-        res = subprocess.run(
-            ["cmd", "/c", "mklink", "/J", str(dst), str(src)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        if res.returncode == 0:
-            return "junction"
-    return "failed"
-
-
-def remove_link(p: Path) -> None:
-    """只删除链接本身（软链接或 Junction），不会删除真实目录。"""
-    if not is_link(p):
-        raise OSError(f"{p} 不是链接，拒绝删除")
-    try:
-        os.unlink(str(p))
-    except OSError:
-        os.rmdir(str(p))  # Windows 目录软链接 / Junction
-
-
-def manual_hint(src: Path, dst: Path) -> str:
-    if IS_WINDOWS:
-        return f'请在“开发者模式”下重试，或手动执行：mklink /J "{dst}" "{src}"'
-    return f'请手动执行：ln -s "{src}" "{dst}"'
-
-
-def report_link(status: str, src: Path, dst: Path, label: str) -> bool:
-    if status == "exists-same":
-        print(f"✓ {dst} 已指向{label}")
-    elif status == "exists-other":
-        print(f"  跳过 {dst}（已存在且不是{label}）")
-    elif status == "symlink":
-        print(f"✓ 已创建软链接 {dst} -> {src}")
-    elif status == "junction":
-        print(f"✓ 已创建目录联接（Junction）{dst} -> {src}")
-    else:
-        print(f"✗ 无法创建链接 {dst}。{manual_hint(src, dst)}")
-        return False
-    return True
-
-
-def stale_links(target_dir: Path, skill_names: Sequence[str]) -> List[Path]:
-    """target_dir 下指向本仓库 workspace/skills/、但对应技能已不存在的链接。"""
-    if not target_dir.is_dir():
-        return []
-    out = []
-    for child in sorted(target_dir.iterdir()):
-        if child.name in skill_names:
-            continue
-        if is_link(child) and not child.exists() and points_into(child, SKILLS_DIR):
-            out.append(child)
-    return out
-
-
 # =====================================================================
-# 同名冲突备份 / 还原（备份放在技能目录外的同级目录，避免被智能体当成技能加载）
+# Markdown 条目扫描共用类型与工具
 # =====================================================================
-def backup_dir_for(target_dir: Path) -> Path:
-    """~/.codex/skills -> ~/.codex/__skills.bak"""
-    return target_dir.parent / f"__{target_dir.name}.bak"
+class Record(NamedTuple):
+    section: str
+    label: str
+    terms: str
 
 
-def _unique_backup_path(bdir: Path, name: str) -> Path:
-    dest = bdir / name
-    if not os.path.lexists(str(dest)):
-        return dest
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    dest = bdir / f"{name}.{stamp}"
-    i = 1
-    while os.path.lexists(str(dest)):
-        dest = bdir / f"{name}.{stamp}-{i}"
-        i += 1
-    return dest
+def regular(path: Path) -> bool:
+    return not is_link(path) and path.is_file()
 
 
-def _move_entry(src: Path, dst: Path) -> None:
-    """移动目录或链接本身（链接只移动链接，不碰指向的内容）。跨磁盘时：目录用 shutil.move，链接重建。"""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.rename(str(src), str(dst))
+def bullets(path: Path, pattern: re.Pattern) -> Iterator[tuple]:
+    """只识别真实条目，忽略模板、引用、代码示例和无效日期。"""
+    if not regular(path):
         return
-    except OSError:
-        pass
-    if is_link(src):
-        target = os.readlink(str(src))
-        if target.startswith("\\\\?\\"):
-            target = target[4:]
-        status = link_dir(Path(target), dst) if IS_WINDOWS else None
-        if not IS_WINDOWS:
-            os.symlink(target, str(dst), target_is_directory=True)
-        elif status not in ("symlink", "junction"):
-            raise OSError(f"无法在 {dst} 重建链接")
-        remove_link(src)
-    else:
-        shutil.move(str(src), str(dst))
+    fence = ""
+    with path.open(encoding="utf-8-sig", errors="replace") as stream:
+        for number, line in enumerate(stream, 1):
+            block = re.match(r"^\s*(`{3,}|~{3,})", line)
+            if block:
+                delimiter = block.group(1)
+                if not fence:
+                    fence = delimiter
+                elif delimiter.startswith(fence):
+                    fence = ""
+                continue
+            match = pattern.match(line) if not fence else None
+            if match:
+                try:
+                    date.fromisoformat(match[1])
+                except ValueError:
+                    continue
+                yield number, match
 
 
-def backup_entry(dst: Path) -> Path:
-    """把占用 dst 的目录/链接移到备份目录，返回备份路径。"""
-    bdir = backup_dir_for(dst.parent)
-    dest = _unique_backup_path(bdir, dst.name)
-    _move_entry(dst, dest)
-    return dest
-
-
-def restore_entry(backup: Path, original: Path) -> str:
-    """还原备份。返回 restored / occupied（原位置被占用）/ missing（备份已丢失）。"""
-    if not os.path.lexists(str(backup)):
-        return "missing"
-    if os.path.lexists(str(original)):
-        return "occupied"
-    _move_entry(backup, original)
-    try:
-        bdir = backup.parent
-        if bdir.is_dir() and not any(bdir.iterdir()):
-            bdir.rmdir()
-    except OSError:
-        pass
-    return "restored"
-
-
-def get_backups(local: Dict) -> List[Dict[str, str]]:
-    items = local.get("link_backups")
-    return [b for b in items if isinstance(b, dict) and b.get("original") and b.get("backup")] if isinstance(items, list) else []
-
-
-def find_backup(local: Dict, original: Path) -> Optional[Dict[str, str]]:
-    key = path_key(original)
-    for b in get_backups(local):
-        if path_key(Path(b["original"])) == key:
-            return b
-    return None
-
-
-def add_backup(local: Dict, original: Path, backup: Path) -> None:
-    items = [b for b in get_backups(local) if path_key(Path(b["original"])) != path_key(original)]
-    items.append({"original": str(original), "backup": str(backup), "time": time.strftime("%Y-%m-%d %H:%M:%S")})
-    local["link_backups"] = items
-
-
-def remove_backup(local: Dict, original: Path) -> None:
-    key = path_key(original)
-    local["link_backups"] = [b for b in get_backups(local) if path_key(Path(b["original"])) != key]
-    if not local["link_backups"]:
-        local.pop("link_backups", None)
+from _fs_links import (  # noqa: E402, F401
+    _move_entry, _unique_backup_path, add_backup, backup_dir_for, backup_entry, find_backup,
+    get_backups, link_dir, link_status, link_target, manual_hint, points_into, points_into_any,
+    remove_backup, remove_link, report_link, restore_entry, stale_links,
+)

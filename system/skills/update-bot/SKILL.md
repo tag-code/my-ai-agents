@@ -56,4 +56,4 @@ python ~/my-ai-agents/scripts/sync.py --push --scope bots -m "docs(<role>): <本
 ## 禁止事项
 - 不要写入凭证、Token、真实密码；体检报出疑似密钥时，改成变量名或别名。
 - 不要删除专家目录或 `incidents/` 里的记录文件，除非用户明确要求。
-- 只改用户指定的专家，不要顺手改其他专家或 `workspace/bots/_template/`。
+- 只改用户指定的专家，不要顺手改其他专家或 `system/bots/_template/`。

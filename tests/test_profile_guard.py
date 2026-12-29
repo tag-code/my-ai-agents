@@ -26,9 +26,9 @@ class ProfileGuardTest(unittest.TestCase):
     publish = directions.DirectionTest.publish
 
     def init_profile(self, success=False):
-        target = self.home / "workspace/example-profile"
+        target = self.home / "system/profile"
         if not target.exists():
-            shutil.copytree(directions.ROOT / "workspace/example-profile", target)
+            shutil.copytree(directions.ROOT / "system/profile", target)
         proc = subprocess.run([sys.executable, "scripts/catalog.py", "--init-profile"], cwd=str(self.home),
                               env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
         self.assertEqual(proc.returncode == 0, success, proc.stdout)

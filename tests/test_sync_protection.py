@@ -12,7 +12,7 @@ else:
 
 DOC = "docs/guide.md"
 SCRIPT = "scripts/helper.py"
-TEMPLATE = "templates/nested/report layout.md"
+TEMPLATE = "system/templates/nested/report layout.md"
 UNTRACKED = "docs/local-notes.md"
 
 
@@ -58,10 +58,10 @@ class SyncProtectionTest(unittest.TestCase):
                     "workspace/skills/my-skill/SKILL.md": "my instructions\n"}
         for path, content in personal.items():
             self.write(self.home, path, content)
-        example = "workspace/bots/example-ops-expert/MEMORY.md"
-        builtin = "workspace/skills/manage-agents/SKILL.md"
+        example = "system/bots/example-ops-expert/MEMORY.md"
+        builtin = "system/skills/manage-agents/SKILL.md"
         self.publish(**{example: "example\n", builtin: "new version\n",
-                        "workspace/example-profile/PREFERENCES.md": "blank template\n"})
+                        "system/profile/PREFERENCES.md": "blank template\n"})
         self.sync("--pull")
         self.assertEqual((self.home / example).read_text(), "example\n")
         self.assertEqual((self.home / builtin).read_text(), "new version\n")

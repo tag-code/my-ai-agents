@@ -47,19 +47,19 @@ class TestMemoryIndex(unittest.TestCase):
         return self.index.read_text(encoding="utf-8")
 
     def test_example_profile_is_never_personal_data(self):
-        self.write("workspace/example-profile/PREFERENCES.md", "- [2026-12-01] 模板偏好\n")
-        self.write("workspace/example-profile/memory/long-term-goals.md", "- [2026-12-01] 模板目标\n")
+        self.write("system/profile/PREFERENCES.md", "- [2026-12-01] 模板偏好\n")
+        self.write("system/profile/memory/long-term-goals.md", "- [2026-12-01] 模板目标\n")
         self.assertNotIn("profile/", self.snapshot())
         self.cli("--check")
         self.assertIn("未找到", self.cli("--search", "模板", "--profile"))
         self.assertFalse((self.root / "workspace/profile").exists())
-        self.assertFalse((self.root / "workspace/example-profile/INDEX.md").exists())
+        self.assertFalse((self.root / "system/profile/INDEX.md").exists())
 
     def test_init_profile_copies_only_empty_starters_and_preserves_existing_records(self):
-        source = Path(__file__).resolve().parents[1] / "workspace/example-profile"
-        template = self.root / "workspace/example-profile"
+        source = Path(__file__).resolve().parents[1] / "system/profile"
+        template = self.root / "system/profile"
         shutil.copytree(source, template)
-        self.write("workspace/example-profile/memory/draft.md", "- [2026-12-01] 不应导入\n")
+        self.write("system/profile/memory/draft.md", "- [2026-12-01] 不应导入\n")
         profile = self.root / "workspace/profile"
         self.cli("--init-profile")
         self.cli("--check")
@@ -80,9 +80,9 @@ class TestMemoryIndex(unittest.TestCase):
         self.assertIn("workspace/profile/PREFERENCES.md", self.cli("--search", "我的偏好", "--profile"))
 
     def test_init_profile_rejects_populated_template_without_partial_creation(self):
-        source = Path(__file__).resolve().parents[1] / "workspace/example-profile"
-        shutil.copytree(source, self.root / "workspace/example-profile")
-        topic = self.write("workspace/example-profile/memory/long-term-goals.md", "- [2026-12-01] 别人的记录\n")
+        source = Path(__file__).resolve().parents[1] / "system/profile"
+        shutil.copytree(source, self.root / "system/profile")
+        topic = self.write("system/profile/memory/long-term-goals.md", "- [2026-12-01] 别人的记录\n")
         output = self.cli("--init-profile", status=1)
         self.assertNotIn("别人的记录", output)
         self.assertFalse((self.root / "workspace/profile").exists())
@@ -91,8 +91,8 @@ class TestMemoryIndex(unittest.TestCase):
         self.assertFalse((self.root / "workspace/profile").exists())
 
     def test_init_profile_rejects_source_and_destination_links(self):
-        source = Path(__file__).resolve().parents[1] / "workspace/example-profile"
-        template = self.root / "workspace/example-profile"
+        source = Path(__file__).resolve().parents[1] / "system/profile"
+        template = self.root / "system/profile"
         shutil.copytree(source, template)
         profile = self.root / "workspace/profile"
         target = self.root / "outside"

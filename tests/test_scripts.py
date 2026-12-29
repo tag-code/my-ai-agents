@@ -277,7 +277,8 @@ class TestDoctorHookPermission(unittest.TestCase):
             hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             hook.chmod(0o644)
             (repo / "workspace").mkdir()
-            shutil.copy2(str(REPO_ROOT / "workspace" / "agents.json"), str(repo / "workspace" / "agents.json"))
+            (repo / "system").mkdir()
+            shutil.copy2(str(REPO_ROOT / "system" / "agents.json"), str(repo / "system" / "agents.json"))
 
             with mock.patch.object(_common, "REPO_DIR", repo), \
                  mock.patch.object(_common, "AGENTS_FILE", repo / "workspace" / "agents.json"), \
@@ -365,12 +366,14 @@ class TestNewBotDecoupled(unittest.TestCase):
     def test_generates_all_five_tiers_without_preset_bots(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bots_dir = Path(tmp) / "workspace" / "bots"
-            shutil.copytree(str(REPO_ROOT / "workspace" / "bots" / "_template"), str(bots_dir / "_template"))
+            bots_dir.mkdir(parents=True)
+            tpl_dir = Path(tmp) / "system" / "bots" / "_template"
+            shutil.copytree(str(REPO_ROOT / "system" / "bots" / "_template"), str(tpl_dir))
             std_perms = {"README.md", "claude-settings.example.json", "codex-config.example.toml", "opencode.example.json"}
 
             with mock.patch.object(new_bot, "REPO_DIR", Path(tmp)), \
                  mock.patch.object(new_bot, "BOTS_DIR", bots_dir), \
-                 mock.patch.object(new_bot, "TEMPLATE", bots_dir / "_template"):
+                 mock.patch.object(new_bot, "TEMPLATE", tpl_dir):
                 for role, risk, expected_files in (
                     ("ro-bot", "readonly", {"README.md"}),
                     ("doc-bot", "doc", std_perms),
@@ -399,11 +402,13 @@ class TestNewBotDecoupled(unittest.TestCase):
     def test_multi_risk_combination_conflict_resolution_and_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bots_dir = Path(tmp) / "workspace" / "bots"
-            shutil.copytree(str(REPO_ROOT / "workspace" / "bots" / "_template"), str(bots_dir / "_template"))
+            bots_dir.mkdir(parents=True)
+            tpl_dir = Path(tmp) / "system" / "bots" / "_template"
+            shutil.copytree(str(REPO_ROOT / "system" / "bots" / "_template"), str(tpl_dir))
 
             with mock.patch.object(new_bot, "REPO_DIR", Path(tmp)), \
                  mock.patch.object(new_bot, "BOTS_DIR", bots_dir), \
-                 mock.patch.object(new_bot, "TEMPLATE", bots_dir / "_template"), \
+                 mock.patch.object(new_bot, "TEMPLATE", tpl_dir), \
                  mock.patch.object(lint_bot, "BOTS_DIR", bots_dir):
 
                 # 1. doc,collab 组合：外发确认规则生效，审批策略取更严（edit=ask, approval_policy=untrusted）

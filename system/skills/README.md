@@ -1,6 +1,6 @@
 # skills · 通用技能
 
-跨专家复用的脚本与操作手册。每个技能一个目录：
+系统内置技能存放在 `system/skills/`（随开放仓升级），用户自建或收编的技能存放在 `workspace/skills/`（随使用仓跨设备同步）。链接时**先链接内置 `system/skills/`，再链接 `workspace/skills/`**（同名时以 `workspace/skills/` 为准）。每个技能一个目录：
 
 ```text
 workspace/skills/
@@ -18,9 +18,9 @@ description: 排查 K8s Pod 异常（CrashLoopBackOff、OOMKilled、Pending）�
 ---
 ```
 
-[`workspace/agents.json`](../agents.json) 预置了支持这种格式的 Claude Code、Codex、Antigravity、OpenCode 和 DeepSeek Harness。用 `python scripts/link_skills.py --agents dsh` 可把技能链接到 DeepSeek Harness 的默认目录 `~/.dsh/skills/`。其他目录可用 `--dir` 指定。以 `_` 开头的目录（如 `_template`）不会被链接。
+[`system/agents.json`](../agents.json) 预置了支持这种格式的 Claude Code、Codex、Antigravity、OpenCode 和 DeepSeek Harness（用户可在 `workspace/agents.json` 中按需新增或覆盖自定义智能体）。用 `python scripts/link_skills.py --agents dsh` 可把技能链接到 DeepSeek Harness 的默认目录 `~/.dsh/skills/`。其他目录可用 `--dir` 指定。以 `_` 开头的目录（如 `_template`）不会被链接。
 
-新建技能：`cp -r workspace/skills/_template workspace/skills/<skill-name>`，再改写 `SKILL.md`。
+新建用户技能：`cp -r system/skills/_template workspace/skills/<skill-name>`，再改写 `SKILL.md`。
 
 ## 把本地已安装的技能收编入库（上传 Git）
 

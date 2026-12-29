@@ -62,5 +62,5 @@ python ~/my-ai-agents/scripts/sync.py --push --scope bots -m "feat(<role>): crea
 
 ## 禁止事项
 - 不要在任何文件里写入凭证、Token、真实密码。
-- 不要修改其他专家的文件，也不要修改 `workspace/bots/_template/`（除非用户明确要求改模板）。
+- 不要修改其他专家的文件，也不要修改 `system/bots/_template/`（除非用户明确要求改模板）。
 - 不要修改 `~/.claude`、`~/.codex` 下的全局配置，只输出建议。

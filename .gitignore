@@ -34,6 +34,7 @@ local.json
 /INDEX.md
 /workspace/profile/INDEX.md
 /workspace/projects/INDEX.md
+/workspace/todos/INDEX.md
 
 # Python 缓存
 __pycache__/

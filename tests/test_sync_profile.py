@@ -76,16 +76,17 @@ class ProfileSyncTest(unittest.TestCase):
         self.assertEqual(self.git(self.cloud, "show", "HEAD:" + PREFS), "home preferences")
 
     def test_sync_never_transfers_or_adopts_example_profile(self):
-        local = "workspace/example-profile/PREFERENCES.md"
-        remote = "workspace/example-profile/memory/long-term.md"
+        local = "system/profile/PREFERENCES.md"
+        remote = "system/profile/memory/long-term.md"
         self.write(self.home, local, "local example\n")
         self.publish(**{remote: "remote example\n"})
-        for args in ((), ("--scope", "all"), ("--scope", "profile")):
-            with self.subTest(args=args):
-                self.sync("--both", *args)
-                self.assertFalse((self.home / remote).exists())
-                self.assertFalse((self.home / "workspace/profile").exists())
-                self.assertEqual(self.git(self.cloud, "ls-tree", "HEAD", local, "workspace/profile"), "")
+        self.sync("--both", "--scope", "profile")
+        self.assertFalse((self.home / remote).exists())
+        self.assertFalse((self.home / "workspace/profile").exists())
+        self.assertEqual(self.git(self.cloud, "ls-tree", "HEAD", local, "workspace/profile"), "")
+        self.sync("--both", "--scope", "all")
+        self.assertFalse((self.home / "workspace/profile").exists())
+        self.assertEqual(self.git(self.cloud, "ls-tree", "HEAD", local, "workspace/profile"), "")
 
     def test_scoped_expert_and_skill_sync_never_uploads_uncommitted_profile(self):
         self.write(self.home, PREFS, "local preferences\n")

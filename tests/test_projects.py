@@ -27,7 +27,7 @@ class ProjectCatalogTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         (self.root / "workspace").mkdir()
-        shutil.copytree(ROOT / "workspace/example-projects", self.root / "workspace/example-projects")
+        shutil.copytree(ROOT / "system/projects", self.root / "system/projects")
         patch = mock.patch.object(catalog, "REPO_DIR", self.root)
         patch.start()
         self.addCleanup(patch.stop)
@@ -50,7 +50,7 @@ class ProjectCatalogTest(unittest.TestCase):
         root_index = (self.root / "INDEX.md").read_text(encoding="utf-8")
         self.assertNotIn("workspace/projects/INDEX.md", root_index)
         self.assertFalse((self.root / "workspace/projects").exists())
-        self.assertFalse((self.root / "workspace/example-projects/INDEX.md").exists())
+        self.assertFalse((self.root / "system/projects/INDEX.md").exists())
         self.assertIn("未找到", self.cli("--search", "架构", "--projects"))
 
     def test_init_project_topics_index_and_search_isolation(self):
@@ -122,8 +122,8 @@ class ProjectCatalogTest(unittest.TestCase):
         self.assertEqual(handwritten.read_text(encoding="utf-8"), "# 手写说明\n")
 
     def test_upgrade_old_repo_without_example_projects_or_forced_index_rebuild(self):
-        # 模拟已有使用仓：只升级了 scripts/，没有复制 workspace/example-projects/，且保留着旧版 INDEX.md
-        shutil.rmtree(self.root / "workspace/example-projects")
+        # 模拟已有使用仓：只升级了 scripts/，没有复制 system/projects/，且保留着旧版 INDEX.md
+        shutil.rmtree(self.root / "system/projects")
         self.write("workspace/bots/ops/SOUL.md", "# 角色定位：运维\n")
         self.write("workspace/bots/ops/MEMORY.md", "# 记忆\n")
         self.cli("--write")
@@ -131,7 +131,7 @@ class ProjectCatalogTest(unittest.TestCase):
         self.assertNotIn("## 项目档案", old_index)
         # 未创建任何项目前，旧版 INDEX.md 直接通过 --check，无需强制重建
         self.cli("--check")
-        # 即使缺少 workspace/example-projects/，也能直接用内置回退模板初始化项目档案
+        # 即使缺少 system/projects/，也能直接用内置回退模板初始化项目档案
         self.cli("--init-project", "legacy-service")
         self.assertTrue((self.root / "workspace/projects/legacy-service/PROJECT.md").is_file())
         self.cli("--check")
@@ -146,9 +146,9 @@ class ProjectSyncTest(unittest.TestCase):
     publish = directions.DirectionTest.publish
 
     def init_project(self, slug: str, success: bool = True) -> str:
-        target = self.home / "workspace/example-projects"
+        target = self.home / "system/projects"
         if not target.exists():
-            shutil.copytree(ROOT / "workspace/example-projects", target)
+            shutil.copytree(ROOT / "system/projects", target)
         proc = subprocess.run(
             [sys.executable, "scripts/catalog.py", "--init-project", slug],
             cwd=str(self.home), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
@@ -172,8 +172,8 @@ class ProjectSyncTest(unittest.TestCase):
         self.init_project("order-center")
         self.write(self.home, proj, "# 订单中心\n核心架构说明\n")
         self.write(self.home, topic, "# 状态机\n流转设计\n")
-        # 混入不应同步的示例模板、杂项和嵌套目录
-        self.write(self.home, "workspace/example-projects/PROJECT.md", "modified template\n")
+        # 混入不应上传的空模板、杂项和嵌套目录
+        self.write(self.home, "system/projects/PROJECT.md", "modified template\n")
         self.write(self.home, "workspace/projects/order-center/notes.txt", "local scratch\n")
         self.write(self.home, "workspace/projects/order-center/nested/extra.md", "nested\n")
 
@@ -182,7 +182,7 @@ class ProjectSyncTest(unittest.TestCase):
         self.assertIn(topic, preview)
         self.assertNotIn("notes.txt", preview)
         self.assertNotIn("nested", preview)
-        self.assertNotIn("example-projects", preview)
+        self.assertNotIn("A\tsystem/projects", preview)
         out = self.sync("--push")
         self.assertNotIn("核心架构说明", preview + out)
 

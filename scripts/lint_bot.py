@@ -18,8 +18,8 @@ from typing import Dict, List, Optional, Sequence, Set
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import (  # noqa: E402
-    BOTS_DIR, SKILLS_DIR, ConfigError, check_workspace, find_secrets, is_link,
-    is_secret_line, read_text, secret_hint, setup_console,
+    BOTS_DIR, SKILLS_DIR, SYSTEM, SYSTEM_BOTS_PATH, SYSTEM_SKILLS_PATH, WORKSPACE, ConfigError, check_system,
+    check_workspace, find_secrets, is_link, is_secret_line, read_text, secret_hint, setup_console,
 )
 
 ENTRY_RE = re.compile(r"^- \[(\d{4}-\d{2}-\d{2})\]\[[^\]]+\]\[(已验证|待验证)\] .+")
@@ -96,11 +96,14 @@ def rel(p: Path) -> str:
     return p.as_posix()
 
 
-def lint_role(role: str, rep: Report, max_lines: int, cutoff: date, stale_days: int) -> None:
-    d = BOTS_DIR / role
-    print(f"[{role}]")
+def lint_role(role: str, rep: Report, max_lines: int, cutoff: date, stale_days: int,
+              *, bots_dir: Optional[Path] = None, label_prefix: str = "") -> None:
+    active_bots = bots_dir if bots_dir is not None else BOTS_DIR
+    d = active_bots / role
+    print(f"[{label_prefix}{role}]")
     if not d.is_dir():
-        rep.err(f"目录 workspace/bots/{role} 不存在")
+        tier = SYSTEM if active_bots.parent.name == SYSTEM else WORKSPACE
+        rep.err(f"目录 {tier}/bots/{role} 不存在")
         return
     before = rep.errors + rep.warnings
 
@@ -212,9 +215,9 @@ def parse_frontmatter(text: str) -> Optional[Dict[str, str]]:
     return meta
 
 
-def lint_skill(skill_dir: Path, rep: Report) -> None:
+def lint_skill(skill_dir: Path, rep: Report, *, label_prefix: str = "skill:") -> None:
     name = skill_dir.name
-    print(f"[skill:{name}]")
+    print(f"[{label_prefix}{name}]")
     before = rep.errors + rep.warnings
     if os.path.lexists(str(skill_dir / ".git")):
         rep.err(
@@ -255,7 +258,8 @@ def lint_skill(skill_dir: Path, rep: Report) -> None:
         print("  ✓ 通过")
 
 
-def main(argv: Optional[Sequence[str]] = None, *, scope: Sequence[str] = ("bots", "skills")) -> int:
+def main(argv: Optional[Sequence[str]] = None, *, scope: Sequence[str] = ("bots", "skills"),
+         include_system: bool = True) -> int:
     setup_console()
     ap = argparse.ArgumentParser(description="专家档案与通用技能体检")
     ap.add_argument("roles", nargs="*", help="要检查的专家 ID，默认检查全部专家与技能")
@@ -263,8 +267,16 @@ def main(argv: Optional[Sequence[str]] = None, *, scope: Sequence[str] = ("bots"
     ap.add_argument("--stale-days", type=int, default=int(os.environ.get("STALE_DAYS", 30)))
     args = ap.parse_args(argv)
 
+    root = BOTS_DIR.parent.parent
+    sys_bots = root / SYSTEM_BOTS_PATH
+    sys_skills = root / SYSTEM_SKILLS_PATH
     try:
-        check_workspace(BOTS_DIR.parent.parent)
+        if include_system and not args.roles:
+            check_system(root)
+            for name, path in (("bots", sys_bots), ("skills", sys_skills)):
+                if name in scope and is_link(path):
+                    raise ConfigError(f"system/{name}/ 不能是链接。")
+        check_workspace(root)
         for name, path in (("bots", BOTS_DIR), ("skills", SKILLS_DIR)):
             if name in scope and is_link(path):
                 raise ConfigError(f"workspace/{name}/ 不能是链接。")
@@ -272,22 +284,35 @@ def main(argv: Optional[Sequence[str]] = None, *, scope: Sequence[str] = ("bots"
         print(exc, file=sys.stderr)
         return 1
 
+    sys_roles: List[str] = []
+    if include_system and not args.roles and "bots" in scope and sys_bots.is_dir():
+        sys_roles = [p.name for p in sorted(sys_bots.iterdir()) if p.is_dir() and not p.name.startswith("_")]
+
     roles = args.roles or (
         [p.name for p in sorted(BOTS_DIR.iterdir()) if p.is_dir() and not p.name.startswith("_")]
         if "bots" in scope and BOTS_DIR.is_dir() else []
     )
+
+    sys_skill_dirs: List[Path] = []
+    if include_system and not args.roles and "skills" in scope and sys_skills.is_dir():
+        sys_skill_dirs = [p for p in sorted(sys_skills.iterdir()) if p.is_dir() and not p.name.startswith("_")]
+
     skill_dirs = (
         [p for p in sorted(SKILLS_DIR.iterdir()) if p.is_dir() and not p.name.startswith("_")]
         if "skills" in scope and not args.roles and SKILLS_DIR.is_dir() else []
     )
-    if not roles and not skill_dirs:
+    if not sys_roles and not roles and not sys_skill_dirs and not skill_dirs:
         print("所选范围内没有需要体检的专家或技能")
         return 0
 
     rep = Report()
     cutoff = date.today() - timedelta(days=args.stale_days)
+    for role in sys_roles:
+        lint_role(role, rep, args.max_lines, cutoff, args.stale_days, bots_dir=sys_bots, label_prefix="system:")
     for role in roles:
         lint_role(role, rep, args.max_lines, cutoff, args.stale_days)
+    for sdir in sys_skill_dirs:
+        lint_skill(sdir, rep, label_prefix="system-skill:")
     for sdir in skill_dirs:
         lint_skill(sdir, rep)
 

@@ -10,7 +10,7 @@ description: 列出、调用单个专家或串联多个专家接力协作，并�
 ## 个人档案与专家档案
 
 - 只列专家清单时跳过个人档案。用户按问题找人或找过去的经验时，先查档案库根目录的 `INDEX.md` 或运行 `python scripts/catalog.py --search "关键词"`。命中职责只能说明该专家适合处理，命中记忆或案例后还要核对原文。
-- 单专家或多专家上场前，由主会话从同一个档案库读一次 `workspace/profile/INDEX.md` 和 `workspace/profile/PREFERENCES.md`。按场景选读 `workspace/profile/preferences/` 对应文件，只有任务涉及个人背景、目标或约定时才查 `workspace/profile/memory/` 相关主题。可用 `python scripts/catalog.py --search "关键词" --profile` 定位个人档案条目，只读命中部分，不批量加载整个目录。**项目架构档案（`workspace/projects/`）不默认加载**，仅在用户点名参考某个历史项目设计时用 `--search "关键词" --projects` 或按 `workspace/projects/INDEX.md` 选读。文件缺失或没有记录时正常继续，不自动建档，也不从 `workspace/example-profile/` 或 `workspace/example-projects/` 读取信息。
+- 单专家或多专家上场前，由主会话从同一个档案库读一次 `workspace/profile/INDEX.md` 和 `workspace/profile/PREFERENCES.md`。按场景选读 `workspace/profile/preferences/` 对应文件，只有任务涉及个人背景、目标或约定时才查 `workspace/profile/memory/` 相关主题。可用 `python scripts/catalog.py --search "关键词" --profile` 定位个人档案条目，只读命中部分，不批量加载整个目录。**项目架构档案（`workspace/projects/`）与轻量待办（`workspace/todos/`）不默认加载**，仅在用户点名参考某个历史项目设计时查 `--projects`，仅在用户询问手头待办或要求记录后续跟进项时读写 `workspace/todos/`。文件缺失或没有记录时正常继续，不自动建档，也不从 `system/profile/`、`system/projects/` 或 `system/todos/` 读取信息。
 - 优先遵守用户当前明确要求和项目约束。个人档案不能改变专家权限、红线或确认要求。多人接力时只传递本环节必需的任务要求，不转发个人资料、原始档案或无关记忆。
 - 用户要求跨专家长期记住、更正或忘记某件事时，交由 [manage-agents 模式 E](../manage-agents/SKILL.md#模式-e检索经验与管理个人档案) 统一处理一次。不要把个人信息重复写入各专家的 `MEMORY.md`，也不要因普通的“总结经验”自动写入个人档案。
 - 单专家或多专家写完记忆和案例后，由主会话在档案库根目录运行一次 `python scripts/catalog.py --write`。只读查询时不刷新。没有写权限时说明索引尚未更新，不要声称已归档。
@@ -44,7 +44,7 @@ description: 列出、调用单个专家或串联多个专家接力协作，并�
 1. **确认编队**：匹配各阶段对应的专家目录；若某个被点名的专家在 `workspace/bots/` 中尚不存在，先列出已有专家请用户确认替代角色（或提示先用 `create-bot` 创建），不要凭空编造未定义的档案。
 2. **阶段执行与交接单**：
    - 当前阶段专家严格读取并遵守自身的 `SOUL.md` + `MEMORY.md` 完成本职工作；
-   - 交棒给下一位专家前，按 `templates/handoff-report.md` 要点输出一段精简的**【阶段交接单】**（完成了什么、修改的文件/范围、风险点、下游重点核验事项）。
+   - 交棒给下一位专家前，按 `system/templates/handoff-report.md` 要点输出一段精简的**【阶段交接单】**（完成了什么、修改的文件/范围、风险点、下游重点核验事项）。
 3. **下游独立视角接棒**：
    - 若当前宿主工具支持子智能体（Subagent），对于**测试、审查、验收**类下游阶段，优先派全新上下文的子智能体携带下游专家的 `SOUL.md` + `MEMORY.md` 及【阶段交接单】做独立核验（避免“自己测自己写的代码”惯性放水）；
    - 若不支持子智能体或需在同一上下文连续操作，则在主会话显式声明切换角色，完整读取下一位专家的 `SOUL.md` + `MEMORY.md`，切换到下游独立挑刺视角继续执行。
